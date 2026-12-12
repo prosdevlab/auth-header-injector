@@ -28,9 +28,11 @@ same checks CI runs.
 - `src/manifest.json`: the manifest. The side panel is the only interface it ships.
 - `src/background/`: the service worker. `index.ts` wires it up and answers the panel's messages
   (`GET_RULES`; one change each: `ADD_RULE`, `UPDATE_RULE`, `DELETE_RULE`, `REORDER`; `GET_ENABLED`,
-  `SET_ENABLED`, `GET_STATUS`). The modules take the Chrome APIs
+  `SET_ENABLED`, `GET_STATUS`; `GET_MATCHED` for "This page"). The modules take the Chrome APIs
   they use as arguments: `storage.ts` (storage and the copy from sync), `rules.ts` (pure: Chrome rules,
-  priorities, ties) and `apply.ts` (rebuilds Chrome's rules). `utils/` holds pure functions.
+  priorities, ties), `apply.ts` (rebuilds Chrome's rules) and `matched.ts` (the rules Chrome applied on a
+  tab, from `getMatchedRules`: one call per message, since only a gesture's first call escapes Chrome's
+  quota). `utils/` holds pure functions.
 - `src/panel/`: the side panel (React). This is the UI users see.
 - `src/components/ui/`: shadcn components. `src/shared/`: types and styles.
 - `tests/setup.ts`: the Chrome API mocks for unit tests. `tests/e2e/`: the end-to-end tests.

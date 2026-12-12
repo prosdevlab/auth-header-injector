@@ -7,6 +7,7 @@
 
 import { type AuthRule, type Rule, STORAGE_KEYS, STORAGE_KEYS_V2 } from '@/shared/types';
 import { createApply, type RebuildResult } from './apply';
+import { matchedOn } from './matched';
 import { type PanelChange, savePanelChange, toPanelRule } from './panelShape';
 import { getEnabled, getRules, migrate, setEnabled } from './storage';
 import {
@@ -206,6 +207,30 @@ chrome.action.onClicked.addListener(async (tab) => {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     try {
+      // "This page": Chrome's quota exempts only the first call after the panel's gesture, so it goes
+      // before anything else is awaited. Reading the rules waits for startup.
+      if (message.type === 'GET_MATCHED') {
+        const result = await matchedOn(
+          chrome.declarativeNetRequest,
+          message.data.tabId as number,
+          async () => {
+            await start();
+            return getRules(local);
+          },
+        );
+        sendResponse({
+          success: true,
+          data:
+            result.status === 'ok'
+              ? {
+                  ...result,
+                  matches: result.matches.map((m) => ({ ...m, rule: toPanelRule(m.rule) })),
+                }
+              : result,
+        });
+        return;
+      }
+
       await start();
 
       switch (message.type) {
