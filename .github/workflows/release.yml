@@ -16,20 +16,20 @@ jobs:
     
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
-      
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-      
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
-          cache: 'pnpm'
+          # No dependency cache: a cache another branch wrote must not reach the released zip.
+          package-manager-cache: false
       
       - name: Install dependencies
-        run: pnpm install
-      
+        run: pnpm install --frozen-lockfile
       - name: Lint
         run: pnpm lint
       
@@ -45,13 +45,16 @@ jobs:
       - name: Create extension zip
         run: pnpm package
       
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: auth-hi-*.zip
-          generate_release_notes: true
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The built extension (what the zip holds), in a real Chromium, before anything is released.
+      - name: Install Playwright's Chromium
+        run: pnpm exec playwright install --with-deps chromium
 
+      - name: End-to-end test
+        run: pnpm test:e2e
+
+      # A manual run on a branch only builds and tests; a release needs a v* tag.
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create "$GITHUB_REF_NAME" auth-hi-*.zip --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

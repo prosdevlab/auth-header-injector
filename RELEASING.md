@@ -32,8 +32,8 @@ git tag -a vX.Y.Z -m "vX.Y.Z: <one line on what changed>"
 git push origin vX.Y.Z
 ```
 
-The tag runs `.github/workflows/release.yml`: lint, type-check, tests, build, then a GitHub release with
-`auth-hi-X.Y.Z.zip` attached and notes generated from the commits.
+The tag runs `.github/workflows/release.yml`: lint, type-check, unit tests, build, the end-to-end tests, then a
+GitHub release with `auth-hi-X.Y.Z.zip` attached and notes generated from the commits.
 
 ## 4. Check the zip
 
