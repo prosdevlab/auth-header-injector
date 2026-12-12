@@ -22,19 +22,47 @@ import type { AuthRule } from '@/shared/types';
  */
 export function calculateSpecificity(pattern: string): number {
   // Remove protocol if present (e.g., "https://" or "*://")
-  const cleanPattern = pattern.replace(/^[^:]+:\/\//, '').replace(/\/.*$/, '');
+  const withoutScheme = pattern.replace(/^\|{0,2}[^:/]+:\/\//, '').replace(/^\|{1,2}/, '');
+  const slash = withoutScheme.indexOf('/');
+  const host = slash === -1 ? withoutScheme : withoutScheme.slice(0, slash);
+  const path = slash === -1 ? '' : withoutScheme.slice(slash).replace(/[?#].*$/, '');
 
   // Count wildcards (fewer = more specific)
-  const wildcardCount = (cleanPattern.match(/\*/g) || []).length;
+  const wildcardCount = (host.match(/\*/g) || []).length;
 
   // Count specific parts (more = more specific)
-  const parts = cleanPattern.split('.');
+  const parts = host.split('.');
   const specificParts = parts.filter((p) => p !== '*' && p.length > 0).length;
 
-  // More specific = more parts, fewer wildcards
-  // Weight: parts * 10 - wildcards
-  // This ensures patterns with more specific parts rank higher
-  return specificParts * 10 - wildcardCount;
+  // A path narrows the rule: each real segment counts like a host part, so `api.example.com/v1`
+  // outranks `api.example.com`. A wildcard-only path (`/*`) narrows nothing.
+  const pathSegments = path.split('/').filter((p) => p.length > 0 && p !== '*').length;
+
+  return (specificParts + pathSegments) * 10 - wildcardCount;
+}
+
+const SCHEME = /^([a-z][a-z0-9+.-]*:\/\/)(.*)$/i;
+const HOST = /^(\*\.?)?((?:[a-z0-9-]+\.)*[a-z0-9-]+(?::\d+)?)(\/.*)?$/i;
+
+/**
+ * The `urlFilter` Chrome gets for a stored pattern, anchored to the domain.
+ *
+ * Unanchored, a filter matches anywhere in a URL: `api.github.com` would also match
+ * `https://other.site/?next=api.github.com` and send the token there. A pattern that starts with a
+ * host becomes `||host^` (that host and its subdomains, ending at the domain) or `||host/path`. A
+ * leading `*` or `*.` is dropped, because `||` already covers subdomains. A pattern that is already anchored,
+ * or that doesn't start with a plain host, is passed through as written.
+ */
+export function toUrlFilter(pattern: string): string {
+  if (pattern.startsWith('|')) return pattern;
+  const scheme = SCHEME.exec(pattern);
+  const rest = scheme ? (scheme[2] ?? '') : pattern;
+  const host = HOST.exec(rest);
+  if (!host) return scheme ? `|${pattern}` : pattern;
+  const [, , hostPort, path] = host;
+  if (scheme && host[1]) return `|${pattern}`; // `https://*.example.com`: keep the wildcard as written
+  const prefix = scheme ? `|${scheme[1]}` : '||';
+  return `${prefix}${hostPort}${path ?? '^'}`;
 }
 
 export interface DomainStats {

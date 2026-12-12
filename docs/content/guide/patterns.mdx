@@ -26,11 +26,13 @@ Pattern: *github.com
 **Matches:**
 - `github.com/api/...`
 - `api.github.com/...`
-- `raw.githubusercontent.com/...`
+
+**Does NOT match:**
+- `other.site/?next=github.com` (an address that only mentions it)
 
 **Best for:** When you want to cover all services for a domain
 
-### Match Only Subdomains
+### Match a Domain and Its Subdomains
 
 ```
 Pattern: *.lytics.io
@@ -39,11 +41,9 @@ Pattern: *.lytics.io
 **Matches:**
 - `api.lytics.io/...`
 - `c.lytics.io/...`
+- `lytics.io` (the domain itself, since 0.1.3)
 
-**Does NOT match:**
-- `lytics.io` (base domain)
-
-**Best for:** When the API is always on a subdomain
+**Best for:** When the API is on subdomains of one domain
 
 ### Match Specific Subdomain
 

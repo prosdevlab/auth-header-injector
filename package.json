@@ -14,7 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
-    "test:e2e": "node tests/e2e/off-switch.mjs dist",
+    "test:e2e": "node tests/e2e/off-switch.mjs dist && node tests/e2e/matching.mjs dist",
     "package": "node scripts/create-zip.js",
     "prepare": "husky"
   },

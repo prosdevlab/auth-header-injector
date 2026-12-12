@@ -4,6 +4,7 @@ import {
   domainMatchesRulePattern,
   extractDomainPattern,
   matchesHostname,
+  toUrlFilter,
 } from './requestTracking';
 
 describe('calculateSpecificity', () => {
@@ -171,5 +172,52 @@ describe('domainMatchesRulePattern', () => {
     // *.lytics.io should NOT match lytics.io (only subdomains)
     expect(domainMatchesRulePattern('lytics.io', '*.lytics.io')).toBe(false);
     expect(domainMatchesRulePattern('api.lytics.io', '*.lytics.io')).toBe(true);
+  });
+});
+
+describe('calculateSpecificity with paths', () => {
+  it('ranks a rule with a path above the same site without one', () => {
+    expect(calculateSpecificity('api.example.com/v1/users')).toBeGreaterThan(
+      calculateSpecificity('api.example.com/v1'),
+    );
+    expect(calculateSpecificity('api.example.com/v1')).toBeGreaterThan(
+      calculateSpecificity('api.example.com'),
+    );
+  });
+
+  it('ignores the query string and a scheme or anchor in front', () => {
+    expect(calculateSpecificity('https://api.example.com/v1?x=1')).toBe(
+      calculateSpecificity('api.example.com/v1'),
+    );
+    expect(calculateSpecificity('||api.example.com/v1')).toBe(
+      calculateSpecificity('api.example.com/v1'),
+    );
+  });
+});
+
+describe('toUrlFilter', () => {
+  it.each([
+    ['api.github.com', '||api.github.com^'],
+    ['*.staging.example.com', '||staging.example.com^'],
+    ['*github.com', '||github.com^'],
+    ['localhost:3000', '||localhost:3000^'],
+    ['api.example.com/v1/users', '||api.example.com/v1/users'],
+    ['https://api.example.com', '|https://api.example.com^'],
+    ['https://api.example.com/v1', '|https://api.example.com/v1'],
+  ])('anchors %s to its domain', (pattern, filter) => {
+    expect(toUrlFilter(pattern)).toBe(filter);
+  });
+
+  it.each([
+    ['||sandbox.partner.dev', 'already anchored'],
+    ['|https://exact.example.com/', 'already anchored at the start'],
+    ['/api/v2/', 'starts with a path, not a host'],
+    ['api.*.example.com', 'a wildcard inside the host'],
+  ])('leaves %s as written (%s)', (pattern) => {
+    expect(toUrlFilter(pattern)).toBe(pattern);
+  });
+
+  it('keeps a scheme pattern with a wildcard host anchored at the start', () => {
+    expect(toUrlFilter('https://*.example.com')).toBe('|https://*.example.com');
   });
 });
