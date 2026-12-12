@@ -4,6 +4,7 @@ import {
   changeRules,
   type RuleChange,
   type RuleInput,
+  regexRefusal,
   saveChange,
   type TieAnswer,
 } from './changes';
@@ -83,6 +84,15 @@ describe('changeRules', () => {
 
     const basic = rulesAfter([], add({ ...input('b'), scheme: 'Basic', username: 'me' }));
     expect(basic[0]).toMatchObject({ scheme: 'Basic', username: 'me', token: 'token-b' });
+  });
+
+  it('keeps exact only on a plain site', () => {
+    const exact = (where: Partial<RuleInput>) =>
+      rulesAfter([], add({ ...input('a', where), exact: true }))[0]?.exact;
+    expect(exact({ site: 'a.com' })).toBe(true);
+    expect(exact({ site: '*.a.com' })).toBeUndefined();
+    expect(exact({ filter: '|https://a.com' })).toBeUndefined();
+    expect(rulesAfter([], add(input('b')))[0]?.exact).toBeUndefined();
   });
 
   it.each([
@@ -186,10 +196,13 @@ function fakeLocal() {
   };
 }
 
+/** Chrome accepting every regex. */
+const supported = async () => ({ isSupported: true });
+
 /** Saves each change in turn, as the worker does, and returns the last result. */
 async function save(local: ReturnType<typeof fakeLocal>, ...changes: RuleChange[]) {
   let result: Awaited<ReturnType<typeof saveChange>> | undefined;
-  for (const change of changes) result = await saveChange(local, change, 7);
+  for (const change of changes) result = await saveChange(local, change, supported, 7);
   return result;
 }
 
@@ -209,6 +222,30 @@ describe('saveChange', () => {
       ['a', 1],
       ['b', 2],
     ]);
+  });
+
+  it('asks Chrome about an exact site, and refuses what it refuses, writing nothing', async () => {
+    const local = fakeLocal();
+    const tooLong = vi.fn(async () => ({ isSupported: false, reason: 'memoryLimitExceeded' }));
+    const exact = { ...input('a', { site: 'a.com', path: '/long' }), exact: true as const };
+
+    const result = await saveChange(local, add(exact), tooLong, 7);
+
+    expect(tooLong).toHaveBeenCalledWith('^https?://a\\.com(?::\\d+)?/long(?:[^a-z0-9_.%-]|$)');
+    expect(result).toEqual({ saved: false, reason: expect.stringContaining('too long') });
+    expect(local.set).not.toHaveBeenCalled();
+  });
+
+  it("words both of Chrome's reasons", () => {
+    expect(regexRefusal('memoryLimitExceeded')).toContain('too long');
+    expect(regexRefusal('syntaxError')).toBe("Chrome can't use this rule's address.");
+  });
+
+  it('asks Chrome nothing for a rule without a regex', async () => {
+    const check = vi.fn(supported);
+    await saveChange(fakeLocal(), add(input('a')), check, 7);
+    await saveChange(fakeLocal(), { type: 'DELETE_RULE', data: { id: 'a' } }, check, 7);
+    expect(check).not.toHaveBeenCalled();
   });
 
   it('never gives a new rule the chromeId of one deleted', async () => {

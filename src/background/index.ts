@@ -252,7 +252,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case 'UPDATE_RULE':
         case 'DELETE_RULE':
         case 'REORDER': {
-          const saved = await serial(() => saveChange(local, message as RuleChange));
+          const saved = await serial(() =>
+            saveChange(local, message as RuleChange, (regex) =>
+              chrome.declarativeNetRequest.isRegexSupported({ regex }),
+            ),
+          );
           if (!saved.saved) {
             sendResponse({ success: false, error: saved.reason }); // nothing changed
             break;

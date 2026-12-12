@@ -62,9 +62,12 @@ same checks CI runs.
   address that only mentions that host, and a path ends at a path boundary, `||host/admin^`, so it matches
   `/admin/users` but not `/administrator`. A path ending in `/` or `*` stays open. A raw filter is anchored
   as 0.1.3 did, and otherwise kept as typed.
-- **Priorities** are unique: rules are sorted by `calculateSpecificity` (host parts and path segments), then by
-  `order` (a person's answer to a tie, stored as one above the loser's), then by pattern length, then by age,
-  and each gets its own priority.
+- **An exact site** (`exact: true`) covers that host only. Chrome's `||` always covers subdomains too, so an
+  exact site goes to Chrome as a `regexFilter` anchored to its host (`conditionOf` in `rules.ts`). A rule
+  without the flag, every migrated rule included, covers subdomains as 0.1.x did.
+- **Priorities** are unique: rules are sorted by `specificityOf` (host parts and path segments, plus one for
+  an exact site), then by `order` (a person's answer to a tie, stored as one above the loser's), then by
+  pattern length, then by age, and each gets its own priority.
 
 ## Rules
 

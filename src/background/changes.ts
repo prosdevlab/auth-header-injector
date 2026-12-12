@@ -4,7 +4,7 @@
  */
 
 import type { AuthScheme, Rule } from '../shared/types';
-import { overLimit, urlFilterOf } from './rules';
+import { conditionOf, overLimit, urlFilterOf } from './rules';
 import { getNextChromeId, getRules, type StorageArea, setRules } from './storage';
 import { checkFilter } from './utils/filters';
 
@@ -107,6 +107,9 @@ function toStored(
     scheme: input.scheme,
     token: input.token,
     ...(basic ? { username: input.username } : {}),
+    ...(input.exact === true && input.filter === undefined && !input.site?.startsWith('*')
+      ? { exact: true as const }
+      : {}),
     enabled: input.enabled !== false,
     ...(kept.order === undefined ? {} : { order: kept.order }),
     createdAt: kept.createdAt,
@@ -125,17 +128,46 @@ function decide(rules: Rule[], tie: TieAnswer): Rule[] | undefined {
   return rules.map((rule) => (rule.id === tie.winner ? { ...rule, order } : rule));
 }
 
+/** Chrome's answer to whether it can use a regex: `declarativeNetRequest.isRegexSupported`. */
+export type RegexCheck = (
+  regex: string,
+) => Promise<{ isSupported: boolean; reason?: string | undefined }>;
+
+/** Why Chrome can't use a regex, in the sheet's words, from `isRegexSupported`'s reason. */
+export function regexRefusal(reason: string | undefined): string {
+  return reason === 'memoryLimitExceeded'
+    ? "Chrome can't use this rule: its address is too long for one host only. Shorten the path."
+    : "Chrome can't use this rule's address.";
+}
+
+/**
+ * The regex of the rule a change adds or edits, if it has one: only an exact site does. Chrome caps a
+ * regex's size, which only Chrome can measure, so the worker asks it before saving.
+ */
+function regexOf(change: RuleChange, rules: Rule[]): string | undefined {
+  if (change.type !== 'ADD_RULE' && change.type !== 'UPDATE_RULE') return undefined;
+  const rule = rules.find((r) => r.id === change.data.id);
+  const condition = rule && conditionOf(rule);
+  return condition && 'regexFilter' in condition ? condition.regexFilter : undefined;
+}
+
 /**
  * Saves one change from the panel and returns every rule, or the reason it was refused, with nothing
- * written. Run it inside the worker's queue.
+ * written. Run it inside the worker's queue. `checkRegex` asks Chrome about an exact site's regex.
  */
 export async function saveChange(
   local: StorageArea,
   change: RuleChange,
+  checkRegex: RegexCheck,
   now = Date.now(),
 ): Promise<{ saved: true; rules: Rule[] } | { saved: false; reason: string }> {
   const changed = changeRules(await getRules(local), change, await getNextChromeId(local), now);
   if ('error' in changed) return { saved: false, reason: changed.error };
+  const regex = regexOf(change, changed.rules);
+  if (regex !== undefined) {
+    const { isSupported, reason } = await checkRegex(regex);
+    if (!isSupported) return { saved: false, reason: regexRefusal(reason) };
+  }
   await setRules(local, changed.rules, changed.nextChromeId);
   return { saved: true, rules: changed.rules };
 }

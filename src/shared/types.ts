@@ -47,6 +47,8 @@ export interface Rule {
   scheme: AuthScheme;
   token: string;
   username?: string;
+  /** Only the `site` itself, not its subdomains. A rule without it covers them, as 0.1.x did. */
+  exact?: true;
   enabled: boolean;
   /** A person's answer to a tie: the higher order wins among rules of equal specificity. None is 0. */
   order?: number;

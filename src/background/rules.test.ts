@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { AuthScheme, Rule } from '@/shared/types';
-import { findTies, headerValue, patternOf, toChromeRules, urlFilterOf } from './rules';
+import {
+  conditionOf,
+  findTies,
+  headerValue,
+  isExact,
+  patternOf,
+  toChromeRules,
+  urlFilterOf,
+} from './rules';
 import { fromV1 } from './storage';
+import { covers } from './utils/filters';
 
 let nextId = 1;
 /** A v2 rule from a pattern, as the panel saves it. */
@@ -203,5 +212,66 @@ describe('findTies', () => {
   it('treats a wildcard host as its domain', () => {
     // *.a.com/v1 (20 + 10 - 1) never equals api.a.com (30): no tie. Same place still ties.
     expect(ids([rule('w', '*.a.com'), rule('w2', '*.a.com')])).toEqual([['w', 'w2', 'w']]);
+  });
+});
+
+describe('an exact site', () => {
+  const exact = (id: string, pattern: string, extra = {}): Rule => ({
+    ...rule(id, pattern, extra),
+    exact: true,
+  });
+
+  it.each([
+    ['api.a.com', '^https?://api\\.a\\.com(?::\\d+)?(?:[/?#]|$)'],
+    ['localhost:8080', '^https?://localhost:8080(?:[/?#]|$)'],
+    ['a.com/admin', '^https?://a\\.com(?::\\d+)?/admin(?:[^a-z0-9_.%-]|$)'],
+    ['a.com/api/', '^https?://a\\.com(?::\\d+)?/api/'],
+    ['a.com/*/v1', '^https?://a\\.com(?::\\d+)?/.*/v1(?:[^a-z0-9_.%-]|$)'],
+  ])('sends %s to Chrome as a regex anchored to its host', (pattern, regexFilter) => {
+    expect(conditionOf(exact('1', pattern))).toEqual({ regexFilter });
+    expect(toChromeRules([exact('1', pattern)])[0]?.condition).toMatchObject({ regexFilter });
+  });
+
+  it.each([
+    ['api.a.com', 'https://api.a.com/x', true],
+    ['api.a.com', 'http://api.a.com:8443/', true],
+    ['api.a.com', 'https://v2.api.a.com/x', false],
+    ['api.a.com', 'https://api.a.com.happiness.com/', false],
+    ['api.a.com', 'https://happiness.com/?u=https://api.a.com/', false],
+    ['localhost:8080', 'http://localhost:9090/', false],
+    ['a.com', 'https://a.community/', false],
+    ['a.com/admin', 'https://a.community/admin', false],
+    ['localhost:8080', 'http://localhost:80801/', false],
+    ['a.com/admin', 'https://a.com/admin/users', true],
+    ['a.com/admin', 'https://a.com/administrator', false],
+    ['a.com/admin', 'https://A.COM/Admin?x=1', true],
+  ])('%s covers %s: %s', (pattern, address, expected) => {
+    expect(covers(conditionOf(exact('1', pattern)), address)).toBe(expected);
+  });
+
+  it('covers subdomains without the flag, as 0.1.x did', () => {
+    expect(covers(conditionOf(rule('1', 'api.a.com')), 'https://v2.api.a.com/x')).toBe(true);
+  });
+
+  it('means nothing on a wildcard site or a raw filter', () => {
+    expect(isExact(exact('w', '*.a.com'))).toBe(false);
+    expect(isExact(exact('f', '|https://a.com'))).toBe(false);
+    expect(conditionOf(exact('w', '*.a.com'))).toEqual({ urlFilter: '||a.com^' });
+  });
+
+  it('wins over the same site with its subdomains, without a tie to decide', () => {
+    const rules = [
+      rule('wide', 'a.com', { createdAt: 1 }),
+      exact('exact', 'a.com', { createdAt: 2 }),
+    ];
+    expect(findTies(rules)).toEqual([]);
+    expect(toChromeRules(rules)[0]?.id).toBe(rules[1]?.chromeId);
+  });
+
+  it('overlaps only its own host', () => {
+    // A subdomain rule for a.com reaches api.a.com; an exact a.com rule doesn't.
+    expect(findTies([exact('e', 'a.com/v1'), rule('s', 'api.a.com')])).toEqual([]);
+    const both = [exact('e', 'api.a.com'), exact('e2', 'api.a.com')];
+    expect(findTies(both).map((t) => t.winner.id)).toEqual(['e']);
   });
 });

@@ -69,8 +69,54 @@ export function urlFilterOf(rule: Rule): string {
   return /[\w\-.%]$/.test(rule.path) ? `${filter}^` : filter;
 }
 
+/** What Chrome matches a rule's requests against: a `urlFilter`, or for an exact site a `regexFilter`. */
+export type Condition = { urlFilter: string } | { regexFilter: string };
+
+/** Whether a rule names one host only, not its subdomains. Only a site rule can. */
+export function isExact(rule: Pick<Rule, 'site' | 'filter' | 'exact'>): boolean {
+  return rule.exact === true && rule.filter === undefined && !rule.site.startsWith('*');
+}
+
 /**
- * Which of two rules Chrome applies when both match: the more specific pattern, then the higher `order`
+ * The condition Chrome matches a rule against. Chrome's `||` covers a host and all its subdomains, so an
+ * exact site goes as a regex anchored to its host instead: `http` or `https`, the host, any port unless the
+ * site names one, then the path, ending at a path boundary as `urlFilterOf` does.
+ */
+export function conditionOf(rule: Rule): Condition {
+  return isExact(rule) ? { regexFilter: exactRegexOf(rule) } : { urlFilter: urlFilterOf(rule) };
+}
+
+/** A character that `^` matches in a filter: anything but a letter, a digit or one of `_ - . %`. */
+const SEPARATOR = '(?:[^a-z0-9_.%-]|$)';
+
+/** Text as a regex matches it literally. */
+const literal = (text: string) => text.replace(/[\\.+?$(){}[\]|*^]/g, '\\$&');
+
+function exactRegexOf(rule: Rule): string {
+  const site = rule.site.toLowerCase();
+  const port = /:\d+$/.test(site) ? '' : '(?::\\d+)?';
+  const path = rule.path ?? '';
+  const pathPart = [...path]
+    .map((char) => {
+      if (char === '*') return '.*';
+      if (char === '^') return SEPARATOR;
+      return literal(char);
+    })
+    .join('');
+  const ending = path === '' ? '(?:[/?#]|$)' : /[\w\-.%]$/.test(path) ? SEPARATOR : '';
+  return `^https?://${literal(site)}${port}${pathPart}${ending}`;
+}
+
+/**
+ * How specific a rule is: host parts and path segments, from its pattern, and one more for an exact site,
+ * which names less than the same site with its subdomains.
+ */
+export function specificityOf(rule: Rule): number {
+  return calculateSpecificity(patternOf(rule)) + (isExact(rule) ? 1 : 0);
+}
+
+/**
+ * Which of two rules Chrome applies when both match: the more specific rule, then the higher `order`
  * (a person's answer to a tie; none is 0), then the longer pattern, then the older rule. Never 0 for two
  * different rules created at different times.
  */
@@ -78,7 +124,7 @@ export function byPrecedence(a: Rule, b: Rule): number {
   const pa = patternOf(a);
   const pb = patternOf(b);
   return (
-    calculateSpecificity(pb) - calculateSpecificity(pa) ||
+    specificityOf(b) - specificityOf(a) ||
     (b.order ?? 0) - (a.order ?? 0) ||
     pb.length - pa.length ||
     a.createdAt - b.createdAt
@@ -105,7 +151,7 @@ export function toChromeRules(rules: Rule[]): ChromeRule[] {
       ],
     },
     condition: {
-      urlFilter: urlFilterOf(rule),
+      ...conditionOf(rule),
       resourceTypes: [
         'xmlhttprequest' as chrome.declarativeNetRequest.ResourceType,
         'other' as chrome.declarativeNetRequest.ResourceType,
@@ -138,11 +184,13 @@ export function findTies(rules: Rule[]): Tie[] {
 }
 
 function samePlace(a: Rule, b: Rule): boolean {
-  return a.site === b.site && a.path === b.path && a.filter === b.filter;
+  return (
+    a.site === b.site && a.path === b.path && a.filter === b.filter && isExact(a) === isExact(b)
+  );
 }
 
 function sameSpecificity(a: Rule, b: Rule): boolean {
-  return calculateSpecificity(patternOf(a)) === calculateSpecificity(patternOf(b));
+  return specificityOf(a) === specificityOf(b);
 }
 
 /** Whether a site-and-path rule's requests can overlap another's. A raw filter overlaps only itself. */
@@ -152,6 +200,8 @@ function overlap(a: Rule, b: Rule): boolean {
   const path = (rule: Rule) => (rule.path ?? '').replace(/\*+$/, '');
   const [ha, hb] = [host(a), host(b)];
   const [pa, pb] = [path(a), path(b)];
-  const hosts = ha === hb || ha.endsWith(`.${hb}`) || hb.endsWith(`.${ha}`);
+  // A host covers its subdomains unless its rule is exact.
+  const hosts =
+    ha === hb || (!isExact(b) && ha.endsWith(`.${hb}`)) || (!isExact(a) && hb.endsWith(`.${ha}`));
   return hosts && (pa.startsWith(pb) || pb.startsWith(pa));
 }

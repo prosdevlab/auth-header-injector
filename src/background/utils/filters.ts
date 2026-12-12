@@ -24,19 +24,37 @@ const SEPARATOR = '(?:[^a-z0-9_\\-.%]|$)';
 const DOMAIN_START = '^[a-z][a-z0-9+.\\-]*://(?:[^/?#@]*@)?(?:[^/?#:@]*\\.)?';
 
 /**
+ * Whether a rule's condition covers an address, as Chrome matches it: a `urlFilter` by `matches`, a
+ * `regexFilter` as a regex, case ignored, on the address as Chrome writes it.
+ */
+export function covers(
+  condition: { urlFilter: string } | { regexFilter: string },
+  address: string,
+): boolean {
+  if ('urlFilter' in condition) return matches(condition.urlFilter, address);
+  const url = canonical(address);
+  return url !== undefined && new RegExp(condition.regexFilter, 'i').test(url);
+}
+
+/** The address as Chrome matches it: written out by the URL parser, without a fragment. */
+function canonical(address: string): string | undefined {
+  try {
+    const url = new URL(address);
+    url.hash = '';
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Whether Chrome's `urlFilter` matches an address, as Chrome matches a request: case ignored, the address
  * as Chrome writes it (host lowercased, characters escaped), without a fragment. `*` is any run of
  * characters, `^` a separator or the end, `|` an anchor at either end and `||` the start of a domain.
  */
 export function matches(filter: string, address: string): boolean {
-  if (checkFilter(filter)) return false;
-  let url: URL;
-  try {
-    url = new URL(address);
-  } catch {
-    return false;
-  }
-  url.hash = '';
+  const url = canonical(address);
+  if (checkFilter(filter) || url === undefined) return false;
   let body = filter.toLowerCase();
   let start = '';
   if (body.startsWith('||')) {
@@ -58,5 +76,5 @@ export function matches(filter: string, address: string): boolean {
       return char.replace(/[\\.+?$(){}[\]|/-]/g, '\\$&');
     })
     .join('');
-  return new RegExp(`${start}${pattern}${end}`).test(url.href.toLowerCase());
+  return new RegExp(`${start}${pattern}${end}`).test(url.toLowerCase());
 }

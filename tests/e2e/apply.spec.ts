@@ -43,3 +43,26 @@ test('a rule Chrome refuses leaves no header on any request, until it is fixed',
     expect(await extension.read('local', ['apply_error_v2'])).toEqual({ apply_error_v2: null });
   });
 });
+
+// Chrome caps a regex's size, and an exact site goes to Chrome as a regex: one with a long path is
+// refused when it's saved, not when Chrome refuses the whole set.
+test('an exact site whose path is too long for Chrome is refused at save', async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  await extension.add(rule('good', host, 'good-token'));
+  const long = {
+    ...rule('long', `${host}/${'a'.repeat(300)}`, 'long-token'),
+    exact: true as const,
+  };
+
+  expect(await extension.add(long)).toMatchObject({
+    success: false,
+    error: expect.stringContaining('too long'),
+  });
+  expect(await extension.add({ ...long, path: '/short' })).toMatchObject({ success: true });
+  await expect.poll(() => extension.header(`http://${host}`, '/short')).toBe('Bearer long-token');
+  const { apply_error_v2 } = await extension.read('local', ['apply_error_v2']);
+  expect(apply_error_v2 ?? null).toBeNull(); // Chrome never refused the rules
+});
