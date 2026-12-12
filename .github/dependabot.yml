@@ -1,0 +1,27 @@
+# Weekly updates, each version at least 3 days old (cooldown). The docs site (docs/) is left out: it is
+# being folded into the README and prosdevlab.com.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    groups:
+      dependencies:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  # Keeps the workflows' pinned action SHAs current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        update-types: [minor, patch]

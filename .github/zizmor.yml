@@ -1,0 +1,6 @@
+# zizmor settings for the workflows audit in ci.yml.
+rules:
+  dependabot-cooldown:
+    config:
+      # Match the lab's 3-day rule for new versions; zizmor's default asks for 7.
+      days: 3
