@@ -33,6 +33,19 @@ export function patternOf(rule: Rule): string {
 }
 
 /**
+ * The filter Chrome matches a rule's requests against. A raw `filter` is anchored as 0.1.3 did and is
+ * otherwise as typed. A `site` is anchored to its domain; a `path` ends at a path boundary, so `/admin`
+ * matches `/admin` and `/admin/users` but not `/administrator`. A path that already ends in `/` or `*`
+ * is left open: `/api/` still matches `/api/users`.
+ */
+export function urlFilterOf(rule: Rule): string {
+  const filter = toUrlFilter(patternOf(rule));
+  if (rule.filter !== undefined || rule.path === undefined) return filter;
+  // `^` matches a separator or the end of the address: anything but a letter, digit or `_ - . %`.
+  return /[\w\-.%]$/.test(rule.path) ? `${filter}^` : filter;
+}
+
+/**
  * Which of two rules Chrome applies when both match: the more specific pattern, then the longer one, then
  * the older rule. Never 0 for two different rules created at different times.
  */
@@ -66,7 +79,7 @@ export function toChromeRules(rules: Rule[]): ChromeRule[] {
       ],
     },
     condition: {
-      urlFilter: toUrlFilter(patternOf(rule)),
+      urlFilter: urlFilterOf(rule),
       resourceTypes: [
         'xmlhttprequest' as chrome.declarativeNetRequest.ResourceType,
         'other' as chrome.declarativeNetRequest.ResourceType,

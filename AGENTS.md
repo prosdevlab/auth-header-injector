@@ -48,9 +48,11 @@ same checks CI runs.
   and replace every rule in one call. If Chrome refuses the set, every rule is removed and the error is
   stored in `apply_error_v2`. A save that would leave more than 300 enabled rules is refused before it's
   written.
-- **Patterns** are stored as typed, and anchored when the Chrome rule is built (`toUrlFilter` in
-  `src/background/utils/requestTracking.ts`): a pattern that starts with a host becomes `||host^` or
-  `||host/path`, so it never matches an address that only mentions that host.
+- **Patterns** are stored as typed (`site` and `path`, or a raw `filter`), and anchored when the Chrome rule
+  is built (`urlFilterOf` in `src/background/rules.ts`): a site becomes `||host^`, so it never matches an
+  address that only mentions that host, and a path ends at a path boundary, `||host/admin^`, so it matches
+  `/admin/users` but not `/administrator`. A path ending in `/` or `*` stays open. A raw filter is anchored
+  as 0.1.3 did, and otherwise kept as typed.
 - **Priorities** are unique: rules are sorted by `calculateSpecificity` (host parts and path segments), then by
   pattern length, then by age, and each gets its own priority.
 

@@ -72,8 +72,9 @@ function nextChromeId(stored: unknown, rules: Rule[]): number {
 
 /**
  * A v1 rule in v2's shape. A pattern that starts with a plain host becomes `site` and `path`; anything
- * else is kept whole in `filter`. Either way the rule matches what it matched before, and a rule with no
- * scheme stays Bearer.
+ * else is kept whole in `filter`. The rule matches what it matched before, with one deliberate change: a
+ * path now ends at a path boundary (`urlFilterOf` in rules.ts), so `/admin` no longer matches
+ * `/administrator`. Every rule sends the same header value as before.
  */
 export function fromV1(rule: AuthRule, chromeId: number): Rule {
   const host = readHostPattern(rule.pattern);
@@ -83,8 +84,11 @@ export function fromV1(rule: AuthRule, chromeId: number): Rule {
     chromeId,
     ...(rule.label === undefined ? {} : { label: rule.label }),
     ...where,
-    scheme: rule.scheme ?? 'Bearer',
-    token: rule.token,
+    // v1's Basic token is already encoded: it becomes "As is" with the same header value, since v2's
+    // Basic is built from a username and password. A rule with no scheme stays Bearer.
+    ...(rule.scheme === 'Basic'
+      ? { scheme: 'Raw' as const, token: `Basic ${rule.token}` }
+      : { scheme: rule.scheme ?? 'Bearer', token: rule.token }),
     enabled: rule.enabled,
     createdAt: rule.createdAt,
     updatedAt: rule.updatedAt,

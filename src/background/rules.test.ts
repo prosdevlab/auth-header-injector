@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AuthScheme, Rule } from '@/shared/types';
-import { findTies, headerValue, patternOf, toChromeRules } from './rules';
+import { findTies, headerValue, patternOf, toChromeRules, urlFilterOf } from './rules';
 import { fromV1 } from './storage';
 
 let nextId = 1;
@@ -53,7 +53,7 @@ describe('toChromeRules', () => {
     ['Basic', 'Basic abc123'],
   ] as const)('sends a %s rule as %j', (scheme, value) => {
     expect(headerValue(scheme, 'abc123')).toBe(value);
-    const [built] = toChromeRules([{ ...rule('1', 'a.com', { scheme }), token: 'abc123' }]);
+    const [built] = toChromeRules([{ ...rule('1', 'a.com'), scheme, token: 'abc123' }]);
     expect(built?.action.requestHeaders?.[0]?.value).toBe(value);
   });
 
@@ -87,7 +87,7 @@ describe('toChromeRules', () => {
   // was: when rules overlap › gives a rule with a path priority over its site
   it('gives a rule with a path priority over its site', () => {
     const p = byFilter([rule('site', 'api.example.com'), rule('path', 'api.example.com/v1/users')]);
-    expect(p.get('||api.example.com/v1/users')?.priority).toBeGreaterThan(
+    expect(p.get('||api.example.com/v1/users^')?.priority).toBeGreaterThan(
       p.get('||api.example.com^')?.priority ?? 0,
     );
   });
@@ -112,6 +112,20 @@ describe('toChromeRules', () => {
   it('keeps a typed scheme pattern anchored, as 0.1.3 did', () => {
     const built = toChromeRules([rule('1', 'https://api.example.com/v1')]);
     expect(built[0]?.condition.urlFilter).toBe('|https://api.example.com/v1');
+  });
+});
+
+describe('urlFilterOf', () => {
+  it.each([
+    ['a host', 'api.example.com', '||api.example.com^'],
+    ['a path', 'api.example.com/admin', '||api.example.com/admin^'],
+    ['a path ending in /', 'api.example.com/api/', '||api.example.com/api/'],
+    ['a path ending in *', 'api.example.com/api/*', '||api.example.com/api/*'],
+    ['a path ending in a digit', 'api.example.com/v1', '||api.example.com/v1^'],
+    ['a raw filter, as typed', '||api.example.com/admin', '||api.example.com/admin'],
+    ['a scheme pattern, as 0.1.3 anchored it', 'https://a.com/admin', '|https://a.com/admin'],
+  ])('ends %s at a path boundary only when it is a site and path', (_label, pattern, filter) => {
+    expect(urlFilterOf(rule('1', pattern))).toBe(filter);
   });
 });
 
