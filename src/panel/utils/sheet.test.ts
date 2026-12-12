@@ -1,0 +1,283 @@
+import { describe, expect, it } from 'vitest';
+import { conditionOf, urlFilterOf } from '@/background/rules';
+import type { Rule } from '@/shared/types';
+import {
+  coverageOf,
+  type Draft,
+  errorsOf,
+  failureOf,
+  newDraft,
+  openSheet,
+  type SheetAction,
+  type SheetState,
+  sheetReducer,
+  tieAnswerOf,
+  tieOf,
+  toDraft,
+  toRuleInput,
+  tryAddress,
+} from './sheet';
+
+const draft = (extra: Partial<Draft> = {}): Draft => ({
+  ...newDraft('api.example.com'),
+  token: 'tok-123',
+  ...extra,
+});
+
+const stored = (id: string, extra: Partial<Rule> = {}): Rule => ({
+  id,
+  chromeId: 1,
+  site: 'api.example.com',
+  scheme: 'Bearer',
+  token: `token-${id}`,
+  enabled: true,
+  createdAt: 1,
+  updatedAt: 1,
+  ...extra,
+});
+
+/** The draft as the worker would store it. */
+const saved = (d: Draft): Rule => ({
+  ...toRuleInput(d, 'new'),
+  chromeId: 9,
+  createdAt: 5,
+  updatedAt: 5,
+});
+
+describe('toRuleInput', () => {
+  it.each([
+    [{}, { site: 'api.example.com', exact: true }],
+    [{ scope: 'subdomains' as const }, { site: 'api.example.com' }],
+    [
+      { site: '  API.Example.com ', path: 'v1' },
+      { site: 'api.example.com', path: '/v1', exact: true },
+    ],
+    [{ site: '*.example.com' }, { site: 'example.com' }],
+    [
+      { advanced: true, filter: ' |https://a.com/x ' },
+      { site: '', filter: '|https://a.com/x' },
+    ],
+  ])('turns %j into site, path and exact, or a filter', (typed, where) => {
+    const input = toRuleInput(draft(typed), 'id');
+    expect(input).toMatchObject(where);
+    expect('exact' in input).toBe('exact' in where);
+    expect('path' in input).toBe('path' in where);
+  });
+
+  it('gives each the filter Chrome gets for that site and path', () => {
+    expect(conditionOf(saved(draft({ path: '/admin' })))).toEqual({
+      regexFilter: '^https?://api\\.example\\.com(?::\\d+)?/admin(?:[^a-z0-9_.%-]|$)',
+    });
+    expect(urlFilterOf(saved(draft({ scope: 'subdomains', path: '/admin' })))).toBe(
+      '||api.example.com/admin^',
+    );
+  });
+
+  it('sends a username only for Basic, and keeps a label only when there is one', () => {
+    const basic = toRuleInput(draft({ scheme: 'Basic', username: ' me ', token: ' pw ' }), 'id');
+    expect(basic).toMatchObject({ scheme: 'Basic', username: 'me', token: ' pw ' });
+    const bearer = toRuleInput(draft({ username: 'stale', label: '  ' }), 'id');
+    expect('username' in bearer).toBe(false);
+    expect('label' in bearer).toBe(false);
+  });
+
+  it('round-trips a saved rule through the sheet unchanged', () => {
+    for (const rule of [
+      stored('a', { exact: true, path: '/v1', label: 'Staging' }),
+      stored('b'),
+      stored('c', { site: '', filter: '|https://a.com' }),
+      stored('d', { scheme: 'Basic', username: 'me', token: 'pw' }),
+    ]) {
+      const { chromeId: _c, createdAt: _a, updatedAt: _u, ...input } = rule;
+      expect(toRuleInput(toDraft(rule), rule.id)).toEqual(input);
+    }
+  });
+
+  it('shows a *. site as the domain with its subdomains, the same Chrome filter', () => {
+    const wildcard = stored('w', { site: '*.example.com' });
+    const d = toDraft(wildcard);
+    expect(d).toMatchObject({ site: 'example.com', scope: 'subdomains' });
+    expect(urlFilterOf(saved(d))).toBe(urlFilterOf(wildcard));
+  });
+});
+
+describe('errorsOf', () => {
+  it('has none for a rule that can be saved', () => {
+    expect(errorsOf(draft())).toEqual({});
+    expect(errorsOf(draft({ scheme: 'Basic', username: 'me', token: '' }))).toEqual({});
+  });
+
+  it.each([
+    [{ site: '' }, 'site', 'Enter the site that receives the token, like api.example.com.'],
+    [{ site: 'café.com' }, 'site', "Chrome can't use this site: é isn't plain ASCII."],
+    [{ site: 'https://a.com/v1' }, 'site', expect.stringContaining('under Path')],
+    [{ path: '/a b' }, 'path', "A path can't contain spaces."],
+    [{ token: ' ' }, 'token', 'Enter a token.'],
+    [{ scheme: 'Basic' as const }, 'username', expect.stringContaining('Enter a username.')],
+    [{ advanced: true, filter: '' }, 'filter', 'Enter a filter.'],
+    [{ advanced: true, filter: '||api.example.com/café' }, 'filter', expect.stringContaining('é')],
+  ])('for %j, says what is wrong with the %s', (typed, field, message) => {
+    expect(errorsOf(draft(typed))).toMatchObject({ [field]: message });
+  });
+
+  it('ignores the site while Advanced is open, and the filter while it is closed', () => {
+    expect(errorsOf(draft({ site: '', advanced: true, filter: 'a.com' }))).toEqual({});
+    expect(errorsOf(draft({ filter: 'é' }))).toEqual({});
+  });
+});
+
+describe('coverageOf', () => {
+  const sentence = (d: Draft) => {
+    const c = coverageOf(d);
+    return `${c.before}[${c.strong}]${c.after}`;
+  };
+
+  it.each([
+    [{}, 'api.example.com only]'],
+    [{ scope: 'subdomains' as const }, 'api.example.com and its subdomains]'],
+    [{ path: '/v1' }, '], /v1 and under it.'],
+    [{ path: '/v1/' }, '], under /v1/.'],
+    [{}, '], any path. Not when you open the page itself.'],
+  ])('for %j, says %s', (typed, part) => {
+    expect(sentence(draft(typed))).toContain(part);
+  });
+
+  it('asks for a site before it can say anything, and speaks of a filter under Advanced', () => {
+    expect(coverageOf(draft({ site: ' ' })).strong).toBe('');
+    expect(sentence(draft({ advanced: true }))).toContain('match this filter');
+  });
+});
+
+describe('tieOf and tieAnswerOf', () => {
+  const partner = stored('partner', { label: 'Partner API', exact: true });
+
+  it('finds a rule the draft would tie with, and none without one', () => {
+    expect(tieOf(draft(), [partner], undefined, 10)?.other.id).toBe('partner');
+    expect(tieOf(draft({ site: 'other.example.com' }), [partner])).toBeNull();
+    expect(tieOf(draft({ scope: 'subdomains' }), [partner])).toBeNull(); // the exact one wins outright
+  });
+
+  it('never ties a rule with itself when editing it', () => {
+    expect(tieOf(toDraft(partner), [partner], partner)).toBeNull();
+  });
+
+  it('sends an answer only when one is chosen', () => {
+    const tie = { other: partner };
+    expect(tieAnswerOf(draft(), tie, 'me')).toBeUndefined();
+    expect(tieAnswerOf(draft({ winner: 'this' }), tie, 'me')).toEqual({
+      winner: 'me',
+      loser: 'partner',
+    });
+    expect(tieAnswerOf(draft({ winner: 'other' }), tie, 'me')).toEqual({
+      winner: 'partner',
+      loser: 'me',
+    });
+  });
+});
+
+describe('tryAddress', () => {
+  const at = 'https://api.example.com/v1/me';
+
+  it('says nothing until an address is typed', () => {
+    expect(tryAddress(draft(), [], '  ')).toBeNull();
+  });
+
+  it.each([
+    [{}, at, 'yes'],
+    [{}, 'https://v2.api.example.com/', 'no'],
+    [{ scope: 'subdomains' as const }, 'https://v2.api.example.com/', 'yes'],
+    [{ path: '/admin' }, 'https://api.example.com/administrator', 'no'],
+    [{ site: '' }, at, 'fix'],
+    [{}, 'api.example.com/v1', 'no'],
+    [{ enabled: false }, at, 'no'],
+  ])('for %j on %s: %s', (typed, address, kind) => {
+    expect(tryAddress(draft(typed), [], address)?.kind).toBe(kind);
+  });
+
+  it('names the rule that wins instead', () => {
+    const narrower = stored('users', { label: 'Users API', path: '/v1', exact: true });
+    expect(tryAddress(draft(), [narrower], at)).toEqual({
+      kind: 'other',
+      text: 'Users API wins here, so its header is sent instead',
+    });
+    expect(tryAddress(draft(), [{ ...narrower, enabled: false }], at)?.kind).toBe('yes');
+  });
+
+  it('follows the tie answer: today the older rule wins, and choosing this rule makes it win', () => {
+    const partner = stored('partner', { label: 'Partner API', exact: true });
+    expect(tryAddress(draft(), [partner], at, undefined, 10)?.kind).toBe('other');
+    expect(tryAddress(draft({ winner: 'this' }), [partner], at, undefined, 10)?.kind).toBe('yes');
+  });
+});
+
+describe('failureOf', () => {
+  it('puts what Chrome refuses at its field, anything else in the banner', () => {
+    const tooLong =
+      "Chrome can't use this rule: its address is too long for one host only. Shorten the path.";
+    expect(failureOf(draft(), tooLong)).toEqual({ field: 'path', message: tooLong });
+    expect(failureOf(draft({ advanced: true }), "Chrome can't use this filter: x")).toMatchObject({
+      field: 'filter',
+    });
+    expect(failureOf(draft(), 'Chrome applies at most 300 rules at once.')).toEqual({
+      banner: 'Chrome applies at most 300 rules at once.',
+      retry: false,
+    });
+    expect(failureOf(draft(), undefined)).toMatchObject({ retry: true });
+  });
+});
+
+describe('sheetReducer', () => {
+  const editing = openSheet(stored('a', { token: 'saved-secret-9f2c' }));
+  const run = (state: SheetState, ...actions: SheetAction[]) => actions.reduce(sheetReducer, state);
+
+  it('opens a new rule ready to type its secret, and an edited one with the secret kept back', () => {
+    expect(openSheet()).toMatchObject({ replacing: true, savedScheme: null, draft: newDraft() });
+    expect(editing).toMatchObject({ replacing: false, savedScheme: 'Bearer' });
+    expect(editing.draft.token).toBe('saved-secret-9f2c');
+  });
+
+  it('clears a failed save on any edit, and keeps what was typed when a save fails', () => {
+    const failed = run(
+      editing,
+      { type: 'edit', part: { label: 'X' } },
+      { type: 'saving' },
+      {
+        type: 'failed',
+        refusal: undefined,
+      },
+    );
+    expect(failed).toMatchObject({ saving: false, failure: { retry: true } });
+    expect(failed.draft.label).toBe('X');
+    expect(run(failed, { type: 'edit', part: { label: 'Y' } }).failure).toBeNull();
+  });
+
+  it('starts a new secret when the kind changes from the saved one, and keeps it otherwise', () => {
+    const basic = run(editing, { type: 'chooseKind', scheme: 'Basic' });
+    expect(basic).toMatchObject({ replacing: true, draft: { scheme: 'Basic', token: '' } });
+    const back = run(
+      basic,
+      { type: 'edit', part: { token: 'typed' } },
+      { type: 'chooseKind', scheme: 'Bearer' },
+    );
+    expect(back.draft.token).toBe('typed'); // already replacing: what's typed stays
+    expect(
+      run(
+        openSheet(),
+        { type: 'edit', part: { token: 't' } },
+        { type: 'chooseKind', scheme: 'Raw' },
+      ).draft.token,
+    ).toBe('t');
+  });
+
+  it('empties the secret on Replace', () => {
+    expect(run(editing, { type: 'replace' })).toMatchObject({
+      replacing: true,
+      draft: { token: '' },
+    });
+  });
+
+  it('shows field problems only once Save was pressed', () => {
+    expect(editing.tried).toBe(false);
+    expect(run(editing, { type: 'tried' }).tried).toBe(true);
+  });
+});

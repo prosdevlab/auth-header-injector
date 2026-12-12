@@ -22,6 +22,11 @@ interface RuleRowProps {
 export function RuleRow({ rule, onToggle, onEdit, onDelete, onCopyToken }: RuleRowProps) {
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsId = useId();
+  /** An action closes the actions it was chosen from. */
+  const choose = (action: () => void) => () => {
+    setActionsOpen(false);
+    action();
+  };
   const pattern = patternOf(rule);
   const name = rule.label || pattern;
 
@@ -56,15 +61,15 @@ export function RuleRow({ rule, onToggle, onEdit, onDelete, onCopyToken }: RuleR
       </div>
       {actionsOpen ? (
         <div id={actionsId} className="flex flex-wrap gap-1 pb-2 pl-[76px]">
-          <Button variant="link" size="sm" onClick={onEdit}>
+          <Button variant="link" size="sm" onClick={choose(onEdit)}>
             <Icon name="edit" />
             Edit
           </Button>
-          <Button variant="link" size="sm" onClick={onCopyToken}>
+          <Button variant="link" size="sm" onClick={choose(onCopyToken)}>
             <Icon name="content_copy" />
             Copy token
           </Button>
-          <Button variant="destructive" size="sm" onClick={onDelete}>
+          <Button variant="destructive" size="sm" onClick={choose(onDelete)}>
             <Icon name="delete" />
             Delete
           </Button>

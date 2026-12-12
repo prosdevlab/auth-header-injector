@@ -1,0 +1,501 @@
+import { type FormEvent, type ReactNode, useReducer, useState } from 'react';
+import { flushSync } from 'react-dom';
+import type { RuleInput, TieAnswer } from '@/background/changes';
+import { Button } from '@/components/ui/button';
+import { Icon, type IconName } from '@/components/ui/icon';
+import { ButtonGroup, RadioGroup } from '@/components/ui/radio';
+import { Sheet } from '@/components/ui/sheet';
+import { Switch } from '@/components/ui/switch';
+import { TextField } from '@/components/ui/text-field';
+import { cn } from '@/shared/lib/utils';
+import type { AuthScheme, Rule } from '@/shared/types';
+import { lastFour } from '../utils/ruleText';
+import {
+  coverageOf,
+  type Draft,
+  errorsOf,
+  type Failure,
+  type Field,
+  nameOf,
+  openSheet,
+  SaveFailed,
+  type Scope,
+  sheetReducer,
+  tieAnswerOf,
+  tieOf,
+  toRuleInput,
+  tryAddress,
+} from '../utils/sheet';
+import { HOW_RULES_MATCH_URL } from './PanelFooter';
+
+interface RuleSheetProps {
+  /** The id the rule has, or will have once saved. */
+  ruleId: string;
+  /** The rule being edited; none to add one. */
+  rule?: Rule;
+  /** Every saved rule, to find ties and the rule that wins an address. */
+  rules: Rule[];
+  /** The active tab's host, offered as the site. */
+  tabHost: string | null;
+  /** Saves the rule. Rejects with `refusal` set to the worker's reason, or unset if it didn't answer. */
+  onSave: (rule: RuleInput, tie: TieAnswer | undefined) => Promise<void>;
+  onClose: () => void;
+  /** Copies a saved secret: Edit's Copy. */
+  onCopy?: (secret: string) => void;
+  /** Deletes the rule being edited. Rejects as `onSave` does. */
+  onDelete?: () => Promise<void>;
+}
+
+const KINDS: { value: AuthScheme; label: string }[] = [
+  { value: 'Bearer', label: 'Bearer' },
+  { value: 'Basic', label: 'Basic' },
+  { value: 'Raw', label: 'As is' },
+];
+
+const KIND_HINTS: Record<AuthScheme, string | undefined> = {
+  Bearer: 'Bearer is the usual one for API tokens.',
+  Basic: undefined,
+  Raw: 'Sent exactly as typed, such as Token abc123.',
+};
+
+/**
+ * Adding or editing a rule: the site that receives the token, which of its addresses, the kind of token
+ * and the token. Everything shown is worked out from what's typed (`utils/sheet.ts`); a failed save keeps
+ * it all. Closing discards it.
+ */
+export function RuleSheet({
+  ruleId,
+  rule,
+  rules,
+  tabHost,
+  onSave,
+  onClose,
+  onCopy,
+  onDelete,
+}: RuleSheetProps) {
+  const [state, dispatch] = useReducer(sheetReducer, rule, openSheet);
+  const { draft, tried, saving, failure, replacing } = state;
+  const [showToken, setShowToken] = useState(false);
+  const [address, setAddress] = useState('');
+
+  const change = (part: Partial<Draft>) => dispatch({ type: 'edit', part });
+  const errors = tried ? errorsOf(draft) : {};
+  const errorAt = (field: Field) =>
+    failure && 'field' in failure && failure.field === field ? failure.message : errors[field];
+  const tie = tieOf(draft, rules, rule);
+  const coverage = coverageOf(draft);
+  const result = tryAddress(draft, rules, address, rule);
+  const saved = rule && !replacing;
+  const refusalOf = (error: unknown) => (error instanceof SaveFailed ? error.refusal : undefined);
+
+  const replace = () => {
+    // Render the empty field now, so it can take focus at once.
+    flushSync(() => dispatch({ type: 'replace' }));
+    document.getElementById('sheet-token')?.focus();
+  };
+
+  async function remove() {
+    if (!onDelete) return;
+    dispatch({ type: 'saving' });
+    try {
+      await onDelete();
+    } catch (error) {
+      dispatch({ type: 'failed', refusal: refusalOf(error) });
+    }
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const problems = Object.keys(errorsOf(draft)) as Field[];
+    if (problems.length > 0) {
+      dispatch({ type: 'tried' });
+      document.getElementById(`sheet-${problems[0]}`)?.focus();
+      return;
+    }
+    dispatch({ type: 'saving' });
+    try {
+      await onSave(toRuleInput(draft, ruleId), tieAnswerOf(draft, tie, ruleId));
+    } catch (error) {
+      dispatch({ type: 'failed', refusal: refusalOf(error) });
+    }
+  }
+
+  const advancedToggle = (
+    <button
+      type="button"
+      aria-expanded={draft.advanced}
+      onClick={() => change({ advanced: !draft.advanced })}
+      className={cn(
+        'flex min-h-10 items-center gap-1 self-start',
+        draft.advanced ? 'font-semibold text-on-surface' : 'text-on-surface-variant',
+      )}
+    >
+      <Icon
+        name="chevron_right"
+        className={cn('transition-transform', draft.advanced && 'rotate-90')}
+      />
+      Advanced: write the address filter yourself
+    </button>
+  );
+
+  return (
+    <Sheet
+      title={rule ? `Edit ${nameOf(rule)}` : 'Add rule'}
+      onClose={onClose}
+      onOpenFocus={(event) => {
+        event.preventDefault();
+        document.getElementById(draft.advanced ? 'sheet-filter' : 'sheet-site')?.focus();
+      }}
+      footer={
+        <>
+          <span className="flex-1" />
+          <Button type="button" variant="link" className="px-4" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="rule-sheet" disabled={saving}>
+            {rule ? 'Save' : 'Save rule'}
+          </Button>
+          {/* Last in reading order, drawn on its own line above Cancel and Save. */}
+          {onDelete ? (
+            <div className="order-first w-full">
+              <Button
+                type="button"
+                variant="destructive"
+                className="px-4"
+                disabled={saving}
+                onClick={remove}
+              >
+                Delete rule
+              </Button>
+            </div>
+          ) : null}
+        </>
+      }
+    >
+      <form id="rule-sheet" noValidate onSubmit={save} className="flex flex-col gap-[18px] p-4">
+        {failure && 'banner' in failure ? <SaveBanner failure={failure} /> : null}
+
+        {rule ? (
+          <div className="flex items-center gap-3">
+            <label htmlFor="sheet-use" className="flex flex-1 flex-col gap-0.5">
+              <span className="font-semibold">Use this rule</span>
+              <span className="text-xs text-on-surface-variant">
+                Off keeps it without adding the header
+              </span>
+            </label>
+            <Switch
+              id="sheet-use"
+              checked={draft.enabled}
+              onCheckedChange={(enabled) => change({ enabled })}
+            />
+          </div>
+        ) : null}
+
+        {draft.advanced ? (
+          <>
+            {advancedToggle}
+            <p className="text-on-surface-variant leading-normal">
+              Site, subdomains and Path are set aside while you write a filter. Close Advanced to go
+              back to them.
+            </p>
+            <TextField
+              id="sheet-filter"
+              label="Address filter"
+              mono
+              value={draft.filter}
+              onChange={(e) => change({ filter: e.target.value })}
+              error={
+                errorAt('filter') ? (
+                  <>
+                    {errorAt('filter')}{' '}
+                    <a href={HOW_RULES_MATCH_URL} target="_blank" rel="noreferrer">
+                      See how filters are written.
+                    </a>
+                  </>
+                ) : undefined
+              }
+            />
+          </>
+        ) : (
+          <>
+            <TextField
+              id="sheet-site"
+              label="Site that receives the token"
+              mono
+              placeholder="api.example.com"
+              autoComplete="off"
+              spellCheck={false}
+              value={draft.site}
+              onChange={(e) => change({ site: e.target.value })}
+              error={errorAt('site')}
+              hint="Often your API, like api.example.com, not the page you're on."
+              below={
+                tabHost && tabHost !== draft.site.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => change({ site: tabHost })}
+                    className="state-layer inline-flex h-8 items-center gap-1.5 self-start rounded-md border border-outline pr-3 pl-2 text-xs font-medium"
+                  >
+                    <Icon name="add" size={18} className="text-on-surface-variant" />
+                    <span className="font-mono">{tabHost}</span>
+                    <span className="text-on-surface-variant">this tab</span>
+                  </button>
+                ) : null
+              }
+            />
+            <RadioGroup<Scope>
+              label="Which addresses"
+              name="sheet-scope"
+              value={draft.scope}
+              onChange={(scope) => change({ scope })}
+              options={[
+                { value: 'only', label: 'This site only' },
+                {
+                  value: 'subdomains',
+                  label: 'This site and its subdomains',
+                  description: 'For example www. and api. under it',
+                },
+              ]}
+            />
+            <TextField
+              id="sheet-path"
+              label="Path"
+              optional
+              mono
+              placeholder="/v1"
+              autoComplete="off"
+              spellCheck={false}
+              value={draft.path}
+              onChange={(e) => change({ path: e.target.value })}
+              error={errorAt('path')}
+              hint="For example /v1. Leave empty for every path."
+            />
+          </>
+        )}
+
+        <div className="flex flex-col gap-2.5 rounded-lg bg-surface-container p-3">
+          <span className="leading-normal">
+            {coverage.before}
+            {coverage.strong ? <strong>{coverage.strong}</strong> : null}
+            {coverage.after}
+          </span>
+          <TextField
+            id="sheet-try"
+            label="Try an address"
+            mono
+            type="url"
+            placeholder="https://api.example.com/v1/me"
+            autoComplete="off"
+            spellCheck={false}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
+          {/* Always present, so a screen reader announces each new result. */}
+          <div role="status">{result ? <TryLine result={result} /> : null}</div>
+        </div>
+
+        {tie ? (
+          <Card icon="info">
+            <strong>{nameOf(tie.other)} covers the same addresses, just as specifically.</strong>
+            <span>Which should Chrome use when both match?</span>
+            <RadioGroup<'this' | 'other'>
+              label="Which rule wins"
+              name="sheet-winner"
+              value={draft.winner}
+              onChange={(winner) => change({ winner })}
+              options={[
+                { value: 'this', label: 'This rule' },
+                { value: 'other', label: nameOf(tie.other) },
+              ]}
+            />
+          </Card>
+        ) : null}
+
+        <div className="flex flex-col gap-1.5">
+          <span className="font-semibold">Kind of token</span>
+          <ButtonGroup<AuthScheme>
+            label="Kind of token"
+            name="sheet-kind"
+            value={draft.scheme}
+            onChange={(scheme) => dispatch({ type: 'chooseKind', scheme })}
+            options={KINDS}
+          />
+          {KIND_HINTS[draft.scheme] ? (
+            <span className="text-xs leading-[1.4] text-on-surface-variant">
+              {KIND_HINTS[draft.scheme]}
+            </span>
+          ) : null}
+        </div>
+
+        {draft.scheme === 'Basic' ? (
+          <>
+            <TextField
+              id="sheet-username"
+              label="Username"
+              autoComplete="off"
+              spellCheck={false}
+              value={draft.username}
+              onChange={(e) => change({ username: e.target.value })}
+              error={errorAt('username')}
+            />
+            {saved ? (
+              <SavedSecret
+                label="Password"
+                shown="Saved, hidden"
+                onCopy={() => onCopy?.(draft.token)}
+                onReplace={replace}
+              />
+            ) : (
+              <TextField
+                id="sheet-token"
+                label="Password"
+                optional
+                type="password"
+                autoComplete="new-password"
+                value={draft.token}
+                onChange={(e) => change({ token: e.target.value })}
+                hint="Some APIs use only a username or key. Auth HI! encodes both into the Basic header."
+              />
+            )}
+          </>
+        ) : saved ? (
+          <SavedSecret
+            label="Token"
+            shown={
+              lastFour(draft.token) ? (
+                <>
+                  Ends in <span className="font-mono text-xs">{lastFour(draft.token)}</span>
+                </>
+              ) : (
+                'Saved, hidden'
+              )
+            }
+            onCopy={() => onCopy?.(draft.token)}
+            onReplace={replace}
+          />
+        ) : (
+          <TextField
+            id="sheet-token"
+            label="Token"
+            mono
+            type={showToken ? 'text' : 'password'}
+            autoComplete="new-password"
+            spellCheck={false}
+            value={draft.token}
+            onChange={(e) => change({ token: e.target.value })}
+            error={errorAt('token')}
+            hint={lastFour(draft.token) ? `Ends in ${lastFour(draft.token)}` : undefined}
+            trailing={
+              <button
+                type="button"
+                aria-label={showToken ? 'Hide token' : 'Show token'}
+                aria-pressed={showToken}
+                onClick={() => setShowToken(!showToken)}
+                className="state-layer -mr-2 flex size-10 items-center justify-center rounded-full text-on-surface-variant"
+              >
+                <Icon name={showToken ? 'visibility_off' : 'visibility'} size={24} />
+              </button>
+            }
+          />
+        )}
+
+        <TextField
+          id="sheet-name"
+          label="Name"
+          optional
+          autoComplete="off"
+          value={draft.label}
+          onChange={(e) => change({ label: e.target.value })}
+        />
+
+        {draft.advanced ? null : advancedToggle}
+      </form>
+    </Sheet>
+  );
+}
+
+/**
+ * A saved secret, which isn't shown again: its last 4 characters at most, with Copy, and Replace to type a
+ * new one.
+ */
+function SavedSecret({
+  label,
+  shown,
+  onCopy,
+  onReplace,
+}: {
+  label: string;
+  shown: ReactNode;
+  onCopy: () => void;
+  onReplace: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="font-semibold">{label}</span>
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2 rounded border border-outline-variant py-0.5 pr-1 pl-3">
+        <span className="flex flex-auto items-center gap-2 whitespace-nowrap text-on-surface-variant">
+          <Icon name="lock" size={18} />
+          {shown}
+        </span>
+        <span className="ml-auto flex">
+          <Button type="button" variant="link" className="px-4" onClick={onCopy}>
+            Copy
+          </Button>
+          <Button type="button" variant="link" className="px-4" onClick={onReplace}>
+            Replace
+          </Button>
+        </span>
+      </div>
+      <span className="text-xs leading-[1.4] text-on-surface-variant">
+        A saved secret isn't shown again. Copy it, or replace it when it expires.
+      </span>
+    </div>
+  );
+}
+
+/** A tinted card with an icon: the tie question. */
+function Card({ icon, children }: { icon: IconName; children: ReactNode }) {
+  return (
+    <div className="flex gap-2.5 rounded-lg bg-surface-container p-3 leading-normal">
+      <Icon name={icon} />
+      <div className="flex flex-1 flex-col gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+/** Why the save failed, over the form, which keeps everything typed. */
+function SaveBanner({ failure }: { failure: Extract<Failure, { banner: string }> }) {
+  return (
+    <div
+      role="alert"
+      className="flex gap-2.5 rounded-lg bg-error-container p-3 leading-normal text-on-error-container"
+    >
+      <Icon name="error" />
+      <div className="flex flex-1 flex-col gap-1.5">
+        <strong>Couldn't save this rule</strong>
+        <span>{failure.banner}</span>
+        {failure.retry ? (
+          <span>Press Save rule again. If it keeps failing, close and reopen the panel.</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+const TRY_LOOK: Record<string, { icon: IconName; className: string }> = {
+  yes: { icon: 'check', className: 'font-semibold text-success' },
+  no: { icon: 'close', className: 'text-on-surface-variant' },
+  other: { icon: 'info', className: 'text-on-surface-variant' },
+  fix: { icon: 'remove', className: 'text-on-surface-variant' },
+};
+
+/** What "Try an address" found, announced as it changes. */
+function TryLine({ result }: { result: NonNullable<ReturnType<typeof tryAddress>> }) {
+  const look = TRY_LOOK[result.kind] ?? TRY_LOOK.no;
+  return (
+    <span className={cn('flex items-center gap-1.5', look?.className)}>
+      <Icon name={look?.icon ?? 'close'} size={18} />
+      {result.text}
+    </span>
+  );
+}

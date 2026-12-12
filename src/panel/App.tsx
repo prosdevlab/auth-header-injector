@@ -4,13 +4,12 @@ import type { Rule } from '@/shared/types';
 import { ContextBar } from './components/ContextBar';
 import { PanelFooter } from './components/PanelFooter';
 import { PanelHeader } from './components/PanelHeader';
-import { RuleForm } from './components/RuleForm';
+import { RuleSheet } from './components/RuleSheet';
 import { RulesList } from './components/RulesList';
 import { useAuthRules } from './hooks/useAuthRules';
 import { useCurrentTab } from './hooks/useCurrentTab';
 import { useExtensionEnabled } from './hooks/useExtensionEnabled';
 import { useRequestStats } from './hooks/useRequestStats';
-import { type FormRule, fromFormRule, toFormRule } from './utils/formRule';
 import {
   activeRuleIds,
   countForPatterns,
@@ -20,12 +19,20 @@ import {
 import { hostnameOf, orgOf, patternOrgOf } from './utils/tab';
 
 export function App() {
-  const { rules, loading: rulesLoading, addRule, updateRule, deleteRule } = useAuthRules();
+  const {
+    rules,
+    loading: rulesLoading,
+    saveRule,
+    updateRule,
+    deleteRule,
+    removeRule,
+  } = useAuthRules();
   const { isEnabled, loading: enabledLoading, setEnabled } = useExtensionEnabled();
   const { tab, loading: tabLoading } = useCurrentTab();
   const { stats, loading: statsLoading } = useRequestStats();
 
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  /** The id a new rule will have, while the sheet to add it is open. */
+  const [adding, setAdding] = useState<string | null>(null);
   const [editingRule, setEditingRule] = useState<Rule | null>(null);
 
   const loading = rulesLoading || enabledLoading || tabLoading || statsLoading;
@@ -42,18 +49,6 @@ export function App() {
   // Active: relevant, enabled, and seen adding a header
   const activeIds = activeRuleIds(stats);
   const activeDisplayRules = relevantRules.filter((rule) => rule.enabled && activeIds.has(rule.id));
-
-  const handleAddRule = async (form: FormRule) => {
-    await addRule(fromFormRule(form));
-    setIsFormOpen(false);
-  };
-
-  const handleEditRule = async (form: FormRule) => {
-    if (editingRule) {
-      await updateRule(editingRule.id, fromFormRule(form));
-      setEditingRule(null);
-    }
-  };
 
   const handleCopyToken = async (token: string) => {
     try {
@@ -100,7 +95,7 @@ export function App() {
             isEnabled={isEnabled}
             isRestricted={tab.isRestricted}
             currentHostname={currentHostname}
-            onAddRule={() => setIsFormOpen(true)}
+            onAddRule={() => setAdding(crypto.randomUUID())}
             onEditRule={(rule) => setEditingRule(rule)}
             onDeleteRule={deleteRule}
             onToggleRule={(id, enabled) => updateRule(id, { enabled })}
@@ -110,24 +105,39 @@ export function App() {
         <PanelFooter />
       </div>
 
-      {/* Add Rule Dialog */}
-      <RuleForm
-        open={isFormOpen}
-        onOpenChange={setIsFormOpen}
-        onSubmit={handleAddRule}
-        title="Add Auth Rule"
-      />
-
-      {/* Edit Rule Dialog */}
-      {editingRule && (
-        <RuleForm
-          open={!!editingRule}
-          onOpenChange={(open) => !open && setEditingRule(null)}
-          onSubmit={handleEditRule}
-          initialData={toFormRule(editingRule)}
-          title="Edit Auth Rule"
+      {adding ? (
+        <RuleSheet
+          key={adding}
+          ruleId={adding}
+          rules={rules}
+          tabHost={tab.isRestricted ? null : currentHostname}
+          onSave={async (rule, tie) => {
+            await saveRule(rule, tie);
+            setAdding(null);
+          }}
+          onClose={() => setAdding(null)}
         />
-      )}
+      ) : null}
+
+      {editingRule ? (
+        <RuleSheet
+          key={editingRule.id}
+          ruleId={editingRule.id}
+          rule={editingRule}
+          rules={rules}
+          tabHost={tab.isRestricted ? null : currentHostname}
+          onSave={async (rule, tie) => {
+            await saveRule(rule, tie);
+            setEditingRule(null);
+          }}
+          onCopy={handleCopyToken}
+          onDelete={async () => {
+            await removeRule(editingRule.id);
+            setEditingRule(null);
+          }}
+          onClose={() => setEditingRule(null)}
+        />
+      ) : null}
     </div>
   );
 }

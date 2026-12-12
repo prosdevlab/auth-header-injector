@@ -12,8 +12,13 @@ const SHORT_TOKEN = 8;
  */
 export function tokenSummary(scheme: AuthScheme | undefined, token: string): string {
   const kind = SCHEME_NAMES[scheme ?? 'Bearer'];
-  if (token.length < SHORT_TOKEN) return `${kind}, short token`;
-  return `${kind}, ends in ${token.slice(-4)}`;
+  const last = lastFour(token);
+  return last ? `${kind}, ends in ${last}` : `${kind}, short token`;
+}
+
+/** A token's last 4 characters, or undefined when it is too short to show any. */
+export function lastFour(token: string): string | undefined {
+  return token.length < SHORT_TOKEN ? undefined : token.slice(-4);
 }
 
 /** The header's status line under "On" or "Off". */

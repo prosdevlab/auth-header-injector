@@ -35,8 +35,9 @@ same checks CI runs.
   quota). `utils/` holds pure functions; `utils/filters.ts` checks a filter and matches it to an address as
   Chrome does, held to Chrome by `tests/e2e/filters.spec.ts`.
 - `src/panel/`: the side panel (React). This is the UI users see. `stores/` holds what it follows from Chrome,
-  `utils/` its pure functions.
-- `src/components/ui/`: shadcn components and `<Icon>`. `src/shared/`: types and styles; `styles/tokens.css` holds
+  `utils/` its pure functions. `components/RuleSheet.tsx` adds and edits a rule; what it shows is worked out
+  in `utils/sheet.ts`.
+- `src/components/ui/`: shadcn components, `<Icon>`, and our own text field, radios and sheet. `src/shared/`: types and styles; `styles/tokens.css` holds
   every colour.
 - `tests/setup.ts`: the Chrome API mocks for unit tests. `tests/e2e/`: the end-to-end tests.
 
@@ -82,9 +83,15 @@ same checks CI runs.
     `text-on-surface-variant`, or shadcn's names mapped onto them). No hex values or Tailwind palette colours
     elsewhere: a unit test fails on them. Light and dark follow Chrome.
   - **Controls** take the `state-layer` class for hover and press; the focus ring is global. Corners are 4,
-    8, 12 px or full.
+    8, 12 px or full. A round end beside a smaller corner is half the height (`rounded-l-[20px]` on 40px):
+    CSS shrinks every corner of an element when an infinite radius (`rounded-*-full`) meets another.
+  - **A native element first, Radix where there is none, our own code last.** Radios are
+    `<input type="radio">`, hidden visually and drawn with `peer-*` (`components/ui/radio.tsx`); Radix
+    gives the dialog, select and switch. `src/components/ui` knows nothing of rules, so it can move to a
+    shared library one day.
   - **A new icon** is added to `src/components/ui/icon-paths.ts` from Material Symbols (Rounded, weight 400).
-- **State:** React hooks; no state library. **No effects:** `useEffect`, `useLayoutEffect` and
+- **State:** React hooks; no state library. State that changes by rules, such as the rule sheet's, is a
+  pure reducer beside its other logic (`sheetReducer` in `panel/utils/sheet.ts`). **No effects:** `useEffect`, `useLayoutEffect` and
   `useInsertionEffect` are refused by Biome and by a unit test. Follow Chrome through a store and
   `useSyncExternalStore`, act in event handlers, reset a form with `key`, compute what can be computed while
   rendering, and reach the page with ref callbacks.

@@ -11,12 +11,16 @@ type Runtime = Pick<typeof chrome.runtime, 'sendMessage'>;
 type StorageEvents = Pick<typeof chrome.storage.onChanged, 'addListener' | 'removeListener'>;
 type Tabs = Pick<typeof chrome.tabs, 'query' | 'onActivated' | 'onUpdated'>;
 
-/** The data of the worker's reply, or the error it gave. */
+/** The worker answered, and refused: its reason is the message. */
+export class Refused extends Error {}
+
+/** The data of the worker's reply. Throws `Refused` with its reason, or an Error if it didn't answer. */
 export function answer<T>(
   reply: { success?: boolean; data?: unknown; error?: string } | undefined,
 ): T {
-  if (!reply?.success) throw new Error(reply?.error ?? 'Auth HI! didn’t respond.');
-  return reply.data as T;
+  if (reply?.success) return reply.data as T;
+  if (reply?.error) throw new Refused(reply.error);
+  throw new Error('Auth HI! didn’t respond.');
 }
 
 /** Listens for changes to one key of local storage, and passes on its new value. */
