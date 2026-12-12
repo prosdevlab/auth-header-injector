@@ -46,6 +46,8 @@ export interface Extension {
    * Chrome applied on that tab, while it is still open.
    */
   matched(origin: string, path?: string): Promise<{ success: boolean; data?: unknown }>;
+  /** Opens `url` in a new tab, in front. */
+  page(url: string): Promise<Page>;
   /** Opens the side panel's page in a tab `width` pixels wide. Close it when done. */
   openPanel(width?: number): Promise<Page>;
   /** Quits the browser and starts it again on the same profile: the extension's startup code runs again. */
@@ -167,6 +169,11 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
             return reply;
           }, rules),
         ),
+      async page(url) {
+        const page = await context.newPage();
+        await page.goto(url);
+        return page;
+      },
       async header(origin, path = '/echo') {
         const page = await context.newPage();
         await page.goto(`${origin}/`);

@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  calculateSpecificity,
-  domainMatchesRulePattern,
-  extractDomainPattern,
-  matchesHostname,
-  toUrlFilter,
-} from './requestTracking';
+import { calculateSpecificity, toUrlFilter } from './patterns';
 
 describe('calculateSpecificity', () => {
   it('should return higher specificity for more specific patterns', () => {
@@ -86,92 +80,6 @@ describe('calculateSpecificity', () => {
         expect(current.specificity).toBeGreaterThanOrEqual(next.specificity);
       }
     }
-  });
-});
-
-describe('extractDomainPattern', () => {
-  it('should return pattern as-is when no protocol', () => {
-    expect(extractDomainPattern('*.lytics.io')).toBe('*.lytics.io');
-    expect(extractDomainPattern('api.example.com')).toBe('api.example.com');
-  });
-
-  it('should extract domain from full URL pattern', () => {
-    expect(extractDomainPattern('*://*.lytics.io/*')).toBe('*.lytics.io');
-    expect(extractDomainPattern('https://api.example.com/*')).toBe('api.example.com');
-    expect(extractDomainPattern('http://*.test.com/path')).toBe('*.test.com');
-  });
-
-  it('should handle patterns with wildcard protocol', () => {
-    expect(extractDomainPattern('*://api.example.com/*')).toBe('api.example.com');
-  });
-});
-
-describe('matchesHostname', () => {
-  it('should match exact hostname', () => {
-    expect(matchesHostname('api.lytics.io', 'api.lytics.io')).toBe(true);
-    expect(matchesHostname('api.lytics.io', 'c.lytics.io')).toBe(false);
-  });
-
-  it('should match wildcard patterns', () => {
-    expect(matchesHostname('api.lytics.io', '*.lytics.io')).toBe(true);
-    expect(matchesHostname('c.lytics.io', '*.lytics.io')).toBe(true);
-    expect(matchesHostname('lytics.io', '*.lytics.io')).toBe(false); // Wildcard doesn't match base domain
-  });
-
-  it('should be case-insensitive', () => {
-    expect(matchesHostname('API.LYTICS.IO', 'api.lytics.io')).toBe(true);
-    expect(matchesHostname('api.lytics.io', '*.LYTICS.IO')).toBe(true);
-  });
-
-  it('should handle multiple wildcards', () => {
-    expect(matchesHostname('api.staging.example.com', '*.*.example.com')).toBe(true);
-  });
-
-  it('should return false for invalid patterns', () => {
-    expect(matchesHostname('api.example.com', '[')).toBe(false); // Invalid regex
-  });
-});
-
-describe('domainMatchesRulePattern', () => {
-  it('should match simple domain patterns', () => {
-    expect(domainMatchesRulePattern('api.lytics.io', '*.lytics.io')).toBe(true);
-    expect(domainMatchesRulePattern('c.lytics.io', '*.lytics.io')).toBe(true);
-    expect(domainMatchesRulePattern('api.example.com', '*.lytics.io')).toBe(false);
-  });
-
-  it('should match patterns with protocol', () => {
-    expect(domainMatchesRulePattern('api.lytics.io', '*://*.lytics.io/*')).toBe(true);
-    expect(domainMatchesRulePattern('api.example.com', 'https://api.example.com/*')).toBe(true);
-    expect(domainMatchesRulePattern('api.lytics.io', 'https://api.example.com/*')).toBe(false);
-  });
-
-  it('should match exact domain patterns', () => {
-    expect(domainMatchesRulePattern('api.example.com', 'api.example.com')).toBe(true);
-    expect(domainMatchesRulePattern('api.example.com', 'c.example.com')).toBe(false);
-  });
-
-  it('should handle wildcard patterns', () => {
-    expect(domainMatchesRulePattern('api.staging.example.com', '*.*.example.com')).toBe(true);
-    expect(domainMatchesRulePattern('api.example.com', '*.*.example.com')).toBe(false);
-  });
-
-  it('should be case-insensitive', () => {
-    expect(domainMatchesRulePattern('API.LYTICS.IO', '*.lytics.io')).toBe(true);
-    expect(domainMatchesRulePattern('api.lytics.io', '*://*.LYTICS.IO/*')).toBe(true);
-  });
-
-  it('should extract domain from full URL patterns correctly', () => {
-    // Pattern with protocol and path should still match domain
-    expect(domainMatchesRulePattern('api.example.com', 'https://api.example.com/v1/users')).toBe(
-      true,
-    );
-    expect(domainMatchesRulePattern('api.example.com', '*://api.example.com/*')).toBe(true);
-  });
-
-  it('should not match base domain when pattern uses subdomain wildcard', () => {
-    // *.lytics.io should NOT match lytics.io (only subdomains)
-    expect(domainMatchesRulePattern('lytics.io', '*.lytics.io')).toBe(false);
-    expect(domainMatchesRulePattern('api.lytics.io', '*.lytics.io')).toBe(true);
   });
 });
 

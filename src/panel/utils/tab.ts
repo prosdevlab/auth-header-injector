@@ -11,14 +11,3 @@ export const hostnameOf = (url: string | null): string | null => {
     return url;
   }
 };
-
-/** The name a hostname's organisation goes by: `lytics` for `app.lytics.com`, the host for `localhost`. */
-export const orgOf = (hostname: string | null): string | null => {
-  if (!hostname) return null;
-  const parts = hostname.split('.');
-  return parts.length === 1 ? hostname : (parts[parts.length - 2] ?? null);
-};
-
-/** The organisation a rule's pattern names: `lytics` for `*.lytics.io`. */
-export const patternOrgOf = (pattern: string): string | null =>
-  pattern.match(/([^.]+)\.[^.]+$/)?.[1] ?? null;

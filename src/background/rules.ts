@@ -4,7 +4,7 @@
  */
 
 import type { Rule } from '../shared/types';
-import { calculateSpecificity, readHostPattern, toUrlFilter } from './utils/requestTracking';
+import { calculateSpecificity, readHostPattern, toUrlFilter } from './utils/patterns';
 
 type ChromeRule = chrome.declarativeNetRequest.Rule;
 

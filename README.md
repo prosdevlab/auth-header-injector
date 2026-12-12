@@ -142,11 +142,9 @@ Matches:
 ### Testing Your Patterns
 
 1. **Add the rule** with your pattern
-2. **Open the Service Worker console**:
-   - Go to `chrome://extensions`
-   - Click "Service Worker" under the extension
-3. **Navigate to the target site**
-4. **Check for logs**: `[Request Tracker] ✓ Matched pattern: ...`
+2. **Use the target site**, so it makes the requests your rule covers
+3. **Open the side panel and press Refresh** under "This page": it lists each rule Chrome added a header
+   with on that tab, from Chrome's own record
 
 If you don't see matches, your pattern might be too narrow (e.g., using `*.domain.com` when you need `*domain.com`).
 
@@ -174,7 +172,7 @@ src/
 │   ├── matched.ts      # The rules Chrome applied on a tab ("This page")
 │   └── utils/
 │       ├── filters.ts            # Chrome's filter syntax: accepted? matches an address?
-│       └── requestTracking.ts     # Pure functions for tracking
+│       └── patterns.ts           # Typed patterns: specificity, 0.1.3's filters
 ├── panel/              # Side panel UI
 │   ├── components/     # React components
 │   ├── hooks/          # Custom React hooks
@@ -189,14 +187,12 @@ src/
 1. **User adds rule** → Saved to `chrome.storage.sync`
 2. **Storage change event** → Updates rule cache in service worker
 3. **Request interceptor** → Injects `Authorization: Bearer {token}` via `declarativeNetRequest`
-4. **Request tracker** → Monitors `webRequest` events, updates stats
-5. **Side panel UI** → Reads stats via `chrome.storage.local`, displays real-time
+4. **This page** → The side panel asks Chrome which rules it applied on the tab
+   (`declarativeNetRequest.getMatchedRules`). Auth HI! doesn't watch or count requests itself.
 
 ### Performance Optimizations
 
-- ✅ **Rule caching** - Rules stored in memory, ~0ms lookup
-- ✅ **Batched writes** - Stats written every 3s, reduces I/O by ~90%
-- ✅ **Request debouncing** - Duplicate requests ignored for 1s
+- ✅ **Chrome adds the headers** - `declarativeNetRequest` rules, so no code runs per request
 - ✅ **Event-driven UI** - Updates via `chrome.storage.onChanged`, no polling
 
 ## Security & Privacy
@@ -220,10 +216,10 @@ src/
 We require these permissions for core functionality:
 
 - `declarativeNetRequest` - Inject authentication headers into matching requests
+- `declarativeNetRequestFeedback` - Show which rules Chrome applied on a tab ("This page")
 - `storage` - Store your rules and tokens locally
 - `tabs` - Detect current page URL for context-aware UI
 - `sidePanel` - Display the extension interface
-- `webRequest` - Track request statistics (counts only, no content)
 - `host_permissions (<all_urls>)` - Allow header injection on domains you configure
 
 ## API & Permissions
@@ -233,11 +229,11 @@ We require these permissions for core functionality:
 ```json
 {
   "permissions": [
-    "declarativeNetRequest",  // Inject headers
-    "storage",                // Persist rules & stats
-    "tabs",                   // Get current tab URL
-    "sidePanel",              // Side panel UI
-    "webRequest"              // Track requests
+    "declarativeNetRequest",          // Inject headers
+    "declarativeNetRequestFeedback",  // "This page": the rules Chrome applied
+    "storage",                        // Persist rules
+    "tabs",                           // Get current tab URL
+    "sidePanel"                       // Side panel UI
   ],
   "host_permissions": [
     "<all_urls>"              // Match any domain
@@ -261,19 +257,6 @@ interface AuthRule {
   enabled: boolean;
   createdAt: number;
   updatedAt: number;
-}
-```
-
-**Local Storage** (stats, device-specific)
-```typescript
-{
-  request_stats: {
-    [domain: string]: {
-      count: number;
-      lastSeen: number;   // timestamp
-      ruleIds: string[];
-    }
-  }
 }
 ```
 
@@ -360,13 +343,13 @@ Tests use **Vitest** with mocked Chrome APIs. See `tests/setup.ts` for mock impl
 
 ### Rules not matching requests
 
-**Problem:** You added a rule but don't see request counts increasing.
+**Problem:** You added a rule but "This page" doesn't list it after Refresh.
 
 **Solutions:**
 1. Check your pattern - use `*domain.com` instead of `*.domain.com` if targeting the base domain
 2. Ensure the rule is **enabled** (toggle in the rules list)
 3. Ensure the **extension is enabled** (toggle at top)
-4. Check the Service Worker console for `[Request Tracker]` logs
+4. Press Refresh soon after using the page: Chrome keeps about five minutes of matches
 5. Verify the site makes API calls (some sites use GraphQL or WebSockets)
 
 ### Extension not injecting headers

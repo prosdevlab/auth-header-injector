@@ -2,9 +2,10 @@
  * Where the panel's stores read from. Each takes the Chrome APIs it uses, so a test can pass fakes.
  */
 
-import type { RequestStatsMap as RequestStats } from '@/background/utils/requestTracking';
+import type { MatchedResult } from '@/background/matched';
 import { type Rule, STORAGE_KEYS_V2 } from '@/shared/types';
 import { isRestricted } from '../utils/tab';
+import { afterTabChange, type PageCheck, type PageTab, uncheckedFor } from '../utils/thisPage';
 import type { Source } from './store';
 
 type Runtime = Pick<typeof chrome.runtime, 'sendMessage'>;
@@ -88,22 +89,48 @@ export function tabSource(tabs: Tabs): Source<CurrentTab> {
   };
 }
 
-/** The request stats the worker keeps in local storage. */
-export function statsSource(
-  local: Pick<chrome.storage.StorageArea, 'get'>,
-  events: StorageEvents,
-): Source<RequestStats> {
+/** The active tab in this window, with an id and an address, or null. */
+async function activeTab(tabs: Pick<Tabs, 'query'>): Promise<PageTab | null> {
+  const [tab] = await tabs.query({ active: true, currentWindow: true });
+  return tab?.id !== undefined && tab.url ? { id: tab.id, url: tab.url } : null;
+}
+
+/**
+ * "This page": Chrome's record of the active tab. Loading asks the worker once (GET_MATCHED); a tab
+ * switch, or the tab moving to another address, shows the new tab as not asked about yet, spending none of
+ * Chrome's limited reads. Refresh is the store's `reload`.
+ */
+export function matchedSource(tabs: Tabs, runtime: Runtime): Source<PageCheck> {
   return {
     load: async () => {
-      try {
-        const result = await local.get('request_stats');
-        return (result.request_stats as RequestStats | undefined) ?? {};
-      } catch (error) {
-        console.error('[useRequestStats] Failed to load stats:', error);
-        return {};
-      }
+      const tab = await activeTab(tabs);
+      const start = uncheckedFor(tab);
+      if (start.kind !== 'unchecked') return start;
+      const reply = await runtime.sendMessage({
+        type: 'GET_MATCHED',
+        data: { tabId: start.tab.id },
+      });
+      return { kind: 'checked', tab: start.tab, result: answer<MatchedResult>(reply) };
     },
-    watch: (set) =>
-      watchKey(events, 'request_stats', (value) => set((value as RequestStats | undefined) ?? {})),
+    watch: (set, _reload, current) => {
+      const changed = async () => {
+        const shown = current();
+        const next = afterTabChange(
+          shown.status === 'ready' ? shown.value : undefined,
+          await activeTab(tabs),
+        );
+        if (next) set(next);
+      };
+      const activated = () => void changed();
+      const updated = (_id: number, change: chrome.tabs.OnUpdatedInfo) => {
+        if (change.url) void changed();
+      };
+      tabs.onActivated.addListener(activated);
+      tabs.onUpdated.addListener(updated);
+      return () => {
+        tabs.onActivated.removeListener(activated);
+        tabs.onUpdated.removeListener(updated);
+      };
+    },
   };
 }

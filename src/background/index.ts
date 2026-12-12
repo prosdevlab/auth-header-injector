@@ -5,54 +5,15 @@
  * chrome.storage.sync. apply.ts rebuilds Chrome's rules from them, one change at a time.
  */
 
-import { type Rule, STORAGE_KEYS, STORAGE_KEYS_V2 } from '@/shared/types';
+import { STORAGE_KEYS } from '@/shared/types';
 import { createApply, type RebuildResult } from './apply';
 import { type RuleChange, saveChange } from './changes';
 import { matchedOn } from './matched';
-import { patternOf } from './rules';
-import { getEnabled, getRules, migrate, setEnabled } from './storage';
+import { forgetStats, getEnabled, getRules, migrate, setEnabled } from './storage';
 import { keepTileInStep } from './toolbar';
-import {
-  extractHostname,
-  findMatchingRule,
-  type RequestStatsMap,
-  updateStats,
-} from './utils/requestTracking';
 import { createQueue, once } from './utils/serial';
 
 console.log('[Auth Header Injector] Initializing...');
-
-// ============================================================================
-// OPTIMIZED REQUEST TRACKING
-// ============================================================================
-
-/**
- * Performance optimizations:
- * 1. Cache rules in memory (avoid storage reads on every request)
- * 2. Batch storage writes (reduce I/O by ~90%)
- * 3. Debounce duplicate requests (avoid redundant processing)
- */
-
-/** Each rule's id and pattern, for the request stats, kept in memory to avoid storage reads. */
-interface Tracked {
-  id: string;
-  pattern: string;
-  enabled: boolean;
-}
-let cachedRules: Tracked[] = [];
-
-const toTracked = (rule: Rule): Tracked => ({
-  id: rule.id,
-  pattern: patternOf(rule),
-  enabled: rule.enabled,
-});
-
-// Pending stats to batch write
-let pendingStats: RequestStatsMap | null = null;
-let writeTimeout: ReturnType<typeof setTimeout> | null = null;
-
-// Recent request URLs to debounce duplicates (cleared after 1s)
-const recentRequests = new Set<string>();
 
 // ============================================================================
 // STARTUP, AND ONE CHANGE AT A TIME
@@ -108,7 +69,9 @@ async function migrateAndApply(): Promise<void> {
  */
 const start = once(async () => {
   await migrateAndApply();
-  cachedRules = (await getRules(local)).map(toTracked);
+  await forgetStats(local).catch((error) =>
+    console.error('[Auth Header Injector] Deleting old request counts failed:', error),
+  );
 });
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -126,91 +89,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
       .then(migrateAndApply)
       .catch((error) => console.error('[Auth Header Injector] Late copy failed:', error));
   }
-  // Keep the stats cache in step with v2's rules
-  const v2Rules = area === 'local' ? changes[STORAGE_KEYS_V2.RULES] : undefined;
-  if (v2Rules) {
-    const rules = (v2Rules.newValue as Rule[] | undefined) ?? [];
-    cachedRules = rules.map(toTracked);
-    console.log('[Request Tracker] Rule cache updated:', cachedRules.length, 'rules');
-  }
 });
-
-/**
- * Schedule a batched write to storage (debounced by 3 seconds)
- */
-function scheduleBatchWrite(stats: RequestStatsMap) {
-  pendingStats = stats;
-
-  if (writeTimeout) return; // Already scheduled
-
-  writeTimeout = setTimeout(async () => {
-    if (pendingStats) {
-      try {
-        await chrome.storage.local.set({ request_stats: pendingStats });
-        console.log('[Request Tracker] ✓ Batch write completed');
-      } catch (error) {
-        console.error('[Request Tracker] Batch write error:', error);
-      }
-    }
-    pendingStats = null;
-    writeTimeout = null;
-  }, 3000); // Batch writes every 3 seconds
-}
-
-/**
- * Track matched requests (optimized with caching and batching)
- */
-chrome.webRequest.onBeforeRequest.addListener(
-  // Only observes: returning nothing leaves the request as it is.
-  (details): undefined => {
-    // Debounce: ignore duplicate requests within 1 second
-    if (recentRequests.has(details.url)) return;
-    recentRequests.add(details.url);
-    setTimeout(() => recentRequests.delete(details.url), 1000);
-
-    // Run async tracking in background (non-blocking)
-    (async () => {
-      try {
-        // Use cached rules instead of storage read (HUGE perf win!)
-        const enabledRules = cachedRules.filter((rule) => rule.enabled);
-        if (enabledRules.length === 0) return;
-
-        // Find matching rule using pure function
-        const matchedRule = findMatchingRule(details.url, enabledRules);
-        if (!matchedRule) return;
-
-        const hostname = extractHostname(details.url);
-        if (!hostname) return;
-
-        // Get current stats (only read once, then use pendingStats)
-        let currentStats: RequestStatsMap;
-        if (pendingStats) {
-          currentStats = pendingStats; // Use pending changes
-        } else {
-          const result = await chrome.storage.local.get<{ request_stats?: RequestStatsMap }>(
-            'request_stats',
-          );
-          currentStats = result.request_stats || {};
-        }
-
-        // Update stats using pure function
-        const newStats = updateStats(currentStats, hostname, matchedRule.id);
-
-        // Schedule batched write (reduces I/O by ~90%)
-        scheduleBatchWrite(newStats);
-      } catch (error) {
-        console.error('[Request Tracker] Error tracking request:', error);
-      }
-    })();
-  },
-  {
-    urls: ['<all_urls>'],
-    types: [
-      'xmlhttprequest', // Old-school XMLHttpRequest
-      'other', // Modern fetch() API calls
-    ],
-  },
-);
 
 // Handle extension icon click → Open side panel
 chrome.action.onClicked.addListener(async (tab) => {
