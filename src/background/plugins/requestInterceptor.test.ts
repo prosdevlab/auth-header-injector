@@ -496,4 +496,87 @@ describe('Request Interceptor Plugin', () => {
       expect(result).toBe(true);
     });
   });
+
+  // The on/off switch: `extension_enabled` false must keep every path from applying rules.
+  describe('when the extension is turned off', () => {
+    const rule: AuthRule = {
+      id: '1',
+      pattern: '*.example.com',
+      token: 'token123',
+      scheme: 'Bearer',
+      enabled: true,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+
+    /** Storage holding `values`, read per key the way chrome.storage.sync.get(key) answers. */
+    function storageWith(values: Record<string, unknown>) {
+      (vi.mocked(chrome.storage.sync.get) as any).mockImplementation(async (key: string) =>
+        key in values ? { [key]: values[key] } : {},
+      );
+      (vi.mocked(chrome.storage.sync.set) as any).mockResolvedValue(undefined);
+      (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([
+        { id: 1 },
+      ]);
+      (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue(
+        undefined,
+      );
+    }
+
+    /** Every rule any updateDynamicRules call added. */
+    const added = () =>
+      vi
+        .mocked(chrome.declarativeNetRequest.updateDynamicRules)
+        .mock.calls.flatMap(([update]) => update?.addRules ?? []);
+
+    it('applies no rules when the service worker starts', async () => {
+      vi.clearAllMocks();
+      storageWith({ auth_rules: [rule], extension_enabled: false });
+      const started = new SDK({ name: 'test-sdk' });
+      started.use(chromeStoragePlugin).use(requestInterceptorPlugin);
+      await started.init();
+
+      // The plugin enables on sdk:ready without awaiting: wait until it has run.
+      await vi.waitFor(() =>
+        expect(chrome.declarativeNetRequest.updateDynamicRules).toHaveBeenCalled(),
+      );
+      expect(added()).toEqual([]);
+      expect(
+        vi.mocked(chrome.declarativeNetRequest.updateDynamicRules).mock.calls.at(-1)?.[0],
+      ).toEqual({
+        removeRuleIds: [1],
+      });
+    });
+
+    it('applies no rules when a rule is saved', async () => {
+      storageWith({ auth_rules: [rule], extension_enabled: false });
+      vi.mocked(chrome.declarativeNetRequest.updateDynamicRules).mockClear();
+
+      await (sdk as any).storage.set('auth_rules', [rule]);
+
+      await vi.waitFor(() =>
+        expect(chrome.declarativeNetRequest.updateDynamicRules).toHaveBeenCalled(),
+      );
+      // Give updateRules' disable-then-enable time to finish.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(added()).toEqual([]);
+    });
+
+    it.each([
+      ['on', true],
+      ['never set', undefined],
+    ])('applies the rules when the switch is %s', async (_label, enabled) => {
+      storageWith(
+        enabled === undefined
+          ? { auth_rules: [rule] }
+          : { auth_rules: [rule], extension_enabled: enabled },
+      );
+      vi.mocked(chrome.declarativeNetRequest.updateDynamicRules).mockClear();
+
+      await (sdk as any).interceptor.enable();
+
+      expect(added()).toHaveLength(1);
+      expect(added()[0]?.condition.urlFilter).toBe('*.example.com');
+    });
+  });
 });
