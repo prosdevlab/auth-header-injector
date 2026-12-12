@@ -166,6 +166,15 @@ export function requestInterceptorPlugin(plugin: Plugin, instance: any, _config:
        */
       async enable(): Promise<void> {
         try {
+          // Turned off: apply nothing, and remove what's applied. Every path that enables comes through here
+          // (startup, a rule save, the switch), so this is the one place the switch has to be read.
+          // Unset means on, as in the message handlers.
+          const switchedOn: boolean | null = await instance.storage.get('extension_enabled');
+          if (switchedOn === false) {
+            await this.disable();
+            return;
+          }
+
           // Get auth rules from storage
           const authRules: AuthRule[] = (await instance.storage.get('auth_rules')) || [];
 
