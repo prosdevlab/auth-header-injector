@@ -3,8 +3,6 @@ import type { Config } from 'tailwindcss';
 export default {
   darkMode: ['class'],
   content: [
-    './src/options/**/*.{ts,tsx}',
-    './src/popup/**/*.{ts,tsx}',
     './src/panel/**/*.{ts,tsx}',
     './src/shared/**/*.{ts,tsx}',
     './src/components/**/*.{ts,tsx}', // Add components directory!

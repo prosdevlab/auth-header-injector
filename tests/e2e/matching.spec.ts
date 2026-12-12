@@ -5,7 +5,7 @@ import { expect, rule, test } from './fixtures';
 
 test('a rule sends the token only to the host it names', async ({ extension, echoPort }) => {
   const host = `localhost:${echoPort}`;
-  await extension.send({ type: 'SET_RULES', data: [rule('site', host, 'site-token')] });
+  await extension.add(rule('site', host, 'site-token'));
 
   await expect.poll(() => extension.header(`http://${host}`)).toBe('Bearer site-token');
   // Another host whose address merely mentions the rule's host, in its query string.
@@ -14,10 +14,7 @@ test('a rule sends the token only to the host it names', async ({ extension, ech
 
 test("a rule with a path wins over its site's rule", async ({ extension, echoPort }) => {
   const host = `localhost:${echoPort}`;
-  await extension.send({
-    type: 'SET_RULES',
-    data: [rule('site', host, 'site-token'), rule('path', `${host}/echo`, 'path-token')],
-  });
+  await extension.add(rule('site', host, 'site-token'), rule('path', `${host}/echo`, 'path-token'));
 
   await expect.poll(() => extension.header(`http://${host}`, '/echo')).toBe('Bearer path-token');
   await expect.poll(() => extension.header(`http://${host}`, '/other')).toBe('Bearer site-token');

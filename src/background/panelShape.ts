@@ -2,7 +2,7 @@
  * Today's panel shows and sends rules in v1's shape, with one `pattern`. Until the panel is rebuilt on v2's
  * shape, the worker converts at its message boundary, and nothing else outside this file sees the old shape.
  *
- * Temporary: it goes when the panel sends one change at a time in v2's shape.
+ * Temporary: it goes when the panel sends its changes in v2's shape.
  */
 
 import type { AuthRule, Rule } from '../shared/types';
@@ -23,37 +23,71 @@ export function toPanelRule(rule: Rule): AuthRule {
   };
 }
 
+/** One change from the panel, in its shape: the worker's rule messages. */
+export type PanelChange =
+  | { type: 'ADD_RULE'; data: AuthRule }
+  | { type: 'UPDATE_RULE'; data: AuthRule }
+  | { type: 'DELETE_RULE'; data: { id: string } }
+  | { type: 'REORDER'; data: { ids: string[] } };
+
+type Changed = { rules: Rule[]; nextChromeId: number } | { error: string };
+
 /**
- * The panel's whole list in v2's shape. A rule already stored keeps its `chromeId` and any field the
- * panel can't show; a new one gets the next `chromeId`.
+ * The stored rules after one change. A new rule gets the next `chromeId`; an edited rule keeps its own,
+ * and any field the panel can't show. Deleting a rule that is already gone changes nothing. A change that
+ * would leave more than 300 enabled rules is refused.
  */
-export function fromPanelRules(
-  panelRules: AuthRule[],
-  stored: Rule[],
-  nextChromeId: number,
-): { rules: Rule[]; nextChromeId: number } {
-  const byId = new Map(stored.map((rule) => [rule.id, rule]));
-  let next = nextChromeId;
-  const rules = panelRules.map((panelRule) => {
-    const before = byId.get(panelRule.id);
-    const rule = fromV1(panelRule, before?.chromeId ?? next++);
-    return before?.username === undefined ? rule : { ...rule, username: before.username };
-  });
-  return { rules, nextChromeId: next };
+export function changeRules(stored: Rule[], change: PanelChange, nextChromeId: number): Changed {
+  const changed = apply(stored, change, nextChromeId);
+  if ('error' in changed) return changed;
+  const reason = overLimit(stored, changed.rules);
+  return reason ? { error: reason } : changed;
+}
+
+function apply(stored: Rule[], change: PanelChange, next: number): Changed {
+  switch (change.type) {
+    case 'ADD_RULE': {
+      if (stored.some((rule) => rule.id === change.data.id)) {
+        return { error: 'A rule with this id already exists.' };
+      }
+      return { rules: [...stored, fromV1(change.data, next)], nextChromeId: next + 1 };
+    }
+    case 'UPDATE_RULE': {
+      const before = stored.find((rule) => rule.id === change.data.id);
+      if (!before)
+        return { error: 'This rule no longer exists. Reopen the panel to see the current rules.' };
+      const updated = fromV1(change.data, before.chromeId);
+      const kept =
+        before.username === undefined ? updated : { ...updated, username: before.username };
+      return { rules: stored.map((rule) => (rule === before ? kept : rule)), nextChromeId: next };
+    }
+    case 'DELETE_RULE':
+      return { rules: stored.filter((rule) => rule.id !== change.data.id), nextChromeId: next };
+    case 'REORDER': {
+      const byId = new Map(stored.map((rule) => [rule.id, rule]));
+      const { ids } = change.data;
+      if (
+        ids.length !== stored.length ||
+        new Set(ids).size !== ids.length ||
+        !ids.every((id) => byId.has(id))
+      ) {
+        return { error: 'The rules changed meanwhile. Reopen the panel to see the current rules.' };
+      }
+      return { rules: ids.map((id) => byId.get(id) as Rule), nextChromeId: next };
+    }
+  }
 }
 
 /**
- * Saves the panel's whole list, unless it would leave more than 300 enabled rules: then nothing is
- * written, and the reason comes back for the panel to show. Run it inside the worker's queue.
+ * Saves one change from the panel and returns every rule as the panel shows them, or the reason it was
+ * refused, with nothing written. Run it inside the worker's queue.
  */
-export async function savePanelRules(
+export async function savePanelChange(
   local: StorageArea,
-  panelRules: AuthRule[],
-): Promise<{ saved: true } | { saved: false; reason: string }> {
-  const stored = await getRules(local);
-  const converted = fromPanelRules(panelRules, stored, await getNextChromeId(local));
-  const reason = overLimit(stored, converted.rules);
-  if (reason) return { saved: false, reason };
-  await setRules(local, converted.rules, converted.nextChromeId);
-  return { saved: true };
+  change: PanelChange,
+): Promise<{ saved: true; rules: AuthRule[] } | { saved: false; reason: string }> {
+  const changed = changeRules(await getRules(local), change, await getNextChromeId(local));
+  if ('error' in changed) return { saved: false, reason: changed.error };
+  await setRules(local, changed.rules, changed.nextChromeId);
+  return { saved: true, rules: changed.rules.map(toPanelRule) };
 }

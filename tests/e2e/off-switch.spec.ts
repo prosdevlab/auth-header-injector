@@ -10,7 +10,7 @@ test('turning the extension off keeps it off, across a restart and a rule save',
   const pattern = `localhost:${echoPort}`;
 
   await test.step('on: the request carries the header', async () => {
-    await extension.send({ type: 'SET_RULES', data: [rule('e2e', pattern, 'test123')] });
+    await extension.add(rule('e2e', pattern, 'test123'));
     await expect.poll(() => extension.header(origin)).toBe('Bearer test123');
   });
 
@@ -27,7 +27,7 @@ test('turning the extension off keeps it off, across a restart and a rule save',
   });
 
   await test.step('after a rule is saved while off: still no header', async () => {
-    await extension.send({ type: 'SET_RULES', data: [rule('e2e', pattern, 'edited456')] });
+    await extension.send({ type: 'UPDATE_RULE', data: rule('e2e', pattern, 'edited456') });
     await extension.settle();
     expect(await extension.header(origin)).toBeNull();
   });

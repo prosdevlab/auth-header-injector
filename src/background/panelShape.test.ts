@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthRule, Rule } from '@/shared/types';
-import { fromPanelRules, savePanelRules, toPanelRule } from './panelShape';
-import { fromV1, getNextChromeId, setRules } from './storage';
+import { changeRules, type PanelChange, savePanelChange, toPanelRule } from './panelShape';
+import { patternOf } from './rules';
+import { fromV1, setRules } from './storage';
 import { toUrlFilter } from './utils/requestTracking';
 
 const PATTERNS = [
@@ -32,130 +33,181 @@ describe('toPanelRule', () => {
   });
 });
 
-describe('fromPanelRules', () => {
-  it('keeps a stored rule its chromeId and username, and gives a new rule the next id', () => {
-    const stored = [{ ...fromV1(panelRule('a', 'a.com/v1'), 5), username: 'me' }];
+/** Local storage, answering the way chrome.storage does. */
+function fakeLocal() {
+  const data: Record<string, unknown> = {};
+  const local = {
+    data,
+    get: async (keys: string | string[]) =>
+      Object.fromEntries(
+        [keys]
+          .flat()
+          .filter((k) => k in data)
+          .map((k) => [k, structuredClone(data[k])]),
+      ),
+    set: vi.fn(async (items: Record<string, unknown>) => void Object.assign(data, items)),
+  };
+  return local;
+}
 
-    const { rules, nextChromeId } = fromPanelRules(
-      [panelRule('a', 'a.com'), panelRule('new', 'b.com')],
-      stored,
-      6,
-    );
+/** Saves each change in turn, as the worker does, and returns the last result. */
+async function save(local: ReturnType<typeof fakeLocal>, ...changes: PanelChange[]) {
+  let result: Awaited<ReturnType<typeof savePanelChange>> | undefined;
+  for (const change of changes) result = await savePanelChange(local, change);
+  return result;
+}
 
-    expect(rules.map((r) => [r.id, r.chromeId])).toEqual([
+const add = (rule: AuthRule): PanelChange => ({ type: 'ADD_RULE', data: rule });
+const stored = (local: ReturnType<typeof fakeLocal>) =>
+  (local.data.rules_v2 as Rule[] | undefined) ?? [];
+
+describe('changeRules', () => {
+  it('keeps an edited rule its chromeId and username, and gives a new rule the next id', () => {
+    const before = [{ ...fromV1(panelRule('a', 'a.com/v1'), 5), username: 'me' }];
+
+    const edited = changeRules(before, { type: 'UPDATE_RULE', data: panelRule('a', 'a.com') }, 6);
+    if ('error' in edited) throw new Error(edited.error);
+    const added = changeRules(edited.rules, add(panelRule('new', 'b.com')), edited.nextChromeId);
+    if ('error' in added) throw new Error(added.error);
+
+    expect(added.rules.map((r) => [r.id, r.chromeId])).toEqual([
       ['a', 5],
       ['new', 6],
     ]);
-    expect(rules[0]).toMatchObject({ site: 'a.com', username: 'me' });
-    expect(rules[0]?.path).toBeUndefined(); // the edit dropped the path
-    expect(nextChromeId).toBe(7);
+    expect(added.rules[0]).toMatchObject({ site: 'a.com', username: 'me' });
+    expect(added.rules[0]?.path).toBeUndefined(); // the edit dropped the path
+    expect(added.nextChromeId).toBe(7);
   });
 
   it.each(PATTERNS)('saves %s back unchanged, with the same Chrome filter', (pattern) => {
-    const stored = [{ ...fromV1(panelRule('1', pattern), 3), username: 'me' }];
+    const before = [{ ...fromV1(panelRule('1', pattern), 3), username: 'me' }];
 
-    const { rules, nextChromeId } = fromPanelRules(stored.map(toPanelRule), stored, 4);
+    const after = changeRules(
+      before,
+      { type: 'UPDATE_RULE', data: before.map(toPanelRule)[0] as AuthRule },
+      4,
+    );
 
-    expect(rules).toEqual(stored);
-    expect(nextChromeId).toBe(4);
-    const filter = (r: (typeof rules)[number]) =>
-      toUrlFilter(r.filter ?? `${r.site}${r.path ?? ''}`);
-    expect(rules.map(filter)).toEqual([toUrlFilter(pattern)]);
+    expect(after).toEqual({ rules: before, nextChromeId: 4 });
+    expect(toUrlFilter(patternOf(before[0] as Rule))).toBe(toUrlFilter(pattern));
   });
 
-  it('drops a rule the panel no longer lists', () => {
-    const kept = fromV1(panelRule('a', 'a.com'), 1);
-    const stored = [kept, fromV1(panelRule('b', 'b.com'), 2)];
+  it('deletes only the rule named, and deleting it again changes nothing', () => {
+    const before = [fromV1(panelRule('a', 'a.com'), 1), fromV1(panelRule('b', 'b.com'), 2)];
+    const del = { type: 'DELETE_RULE', data: { id: 'b' } } as const;
 
-    const { rules } = fromPanelRules([toPanelRule(kept)], stored, 3);
+    const once = changeRules(before, del, 3);
+    const twice = 'rules' in once ? changeRules(once.rules, del, 3) : once;
 
-    expect(rules.map((r) => r.id)).toEqual(['a']);
+    expect(once).toEqual({ rules: [before[0]], nextChromeId: 3 });
+    expect(twice).toEqual(once);
+  });
+
+  it('reorders the rules, and refuses a list that is not exactly the stored rules', () => {
+    const [a, b] = [fromV1(panelRule('a', 'a.com'), 1), fromV1(panelRule('b', 'b.com'), 2)];
+    const reorder = (ids: string[]) => changeRules([a, b], { type: 'REORDER', data: { ids } }, 3);
+
+    expect(reorder(['b', 'a'])).toEqual({ rules: [b, a], nextChromeId: 3 });
+    for (const ids of [['a'], ['a', 'a'], ['a', 'c'], ['a', 'b', 'c']]) {
+      expect(reorder(ids)).toEqual({ error: expect.any(String) });
+    }
+  });
+
+  it('refuses to add a rule whose id exists, or edit one that is gone', () => {
+    const before = [fromV1(panelRule('a', 'a.com'), 1)];
+    expect(changeRules(before, add(panelRule('a', 'b.com')), 2)).toEqual({
+      error: expect.any(String),
+    });
+    expect(
+      changeRules(before, { type: 'UPDATE_RULE', data: panelRule('gone', 'b.com') }, 2),
+    ).toEqual({
+      error: expect.any(String),
+    });
+  });
+});
+
+describe('savePanelChange', () => {
+  it('saves and returns every rule as the panel shows them', async () => {
+    const local = fakeLocal();
+    const result = await save(
+      local,
+      add(panelRule('a', 'a.com/v1')),
+      add(panelRule('b', '*.b.com')),
+    );
+    expect(result).toEqual({
+      saved: true,
+      rules: [panelRule('a', 'a.com/v1'), panelRule('b', '*.b.com')],
+    });
   });
 
   it('never gives a new rule the chromeId of one deleted', async () => {
-    const data: Record<string, unknown> = {};
-    const local = {
-      get: async (keys: string | string[]) =>
-        Object.fromEntries(
-          [keys]
-            .flat()
-            .filter((k) => k in data)
-            .map((k) => [k, data[k]]),
-        ),
-      set: async (items: Record<string, unknown>) => void Object.assign(data, items),
-    };
-    /** One save from the panel, as the worker's SET_RULES does it. */
-    const save = async (panelRules: AuthRule[]) => {
-      const stored = (data.rules_v2 as Rule[] | undefined) ?? [];
-      const result = fromPanelRules(panelRules, stored, await getNextChromeId(local));
-      await setRules(local, result.rules, result.nextChromeId);
-      return result.rules;
-    };
-
-    await save([panelRule('a', 'a.com'), panelRule('b', 'b.com')]);
-    await save([panelRule('a', 'a.com')]); // b, chromeId 2, is deleted
-    const rules = await save([panelRule('a', 'a.com'), panelRule('c', 'c.com')]);
-
-    expect(rules.map((r) => [r.id, r.chromeId])).toEqual([
+    const local = fakeLocal();
+    await save(
+      local,
+      add(panelRule('a', 'a.com')),
+      add(panelRule('b', 'b.com')),
+      { type: 'DELETE_RULE', data: { id: 'b' } }, // chromeId 2
+      add(panelRule('c', 'c.com')),
+    );
+    expect(stored(local).map((r) => [r.id, r.chromeId])).toEqual([
       ['a', 1],
       ['c', 3],
     ]);
   });
-});
 
-describe('savePanelRules', () => {
-  /** Local storage already holding `count` enabled rules, saved through the panel. */
+  /** Local storage already holding `count` enabled rules. */
   async function holding(count: number) {
-    const data: Record<string, unknown> = {};
-    const local = {
-      get: async (keys: string | string[]) =>
-        Object.fromEntries(
-          [keys]
-            .flat()
-            .filter((k) => k in data)
-            .map((k) => [k, structuredClone(data[k])]),
-        ),
-      set: vi.fn(async (items: Record<string, unknown>) => void Object.assign(data, items)),
-    };
-    const list = Array.from({ length: count }, (_, i) => panelRule(`r${i}`, `a.com/r${i}`));
-    expect(await savePanelRules(local, list)).toEqual({ saved: true });
+    const local = fakeLocal();
+    const rules = Array.from({ length: count }, (_, i) =>
+      fromV1(panelRule(`r${i}`, `a.com/r${i}`), i + 1),
+    );
+    await setRules(local, rules, count + 1);
     local.set.mockClear();
-    return { local, data, list, before: structuredClone(data) };
+    return { local, before: structuredClone(local.data) };
   }
 
   it('refuses the 301st enabled rule, and writes nothing', async () => {
-    const { local, data, list, before } = await holding(300);
+    const { local, before } = await holding(300);
 
-    const result = await savePanelRules(local, [...list, panelRule('r300', 'a.com/r300')]);
+    const result = await save(local, add(panelRule('r300', 'a.com/r300')));
 
     expect(result).toEqual({ saved: false, reason: expect.stringContaining('300') });
     expect(local.set).not.toHaveBeenCalled();
-    expect(data).toEqual(before);
+    expect(local.data).toEqual(before);
   });
 
   it('refuses turning on a rule past 300', async () => {
-    const { local, list } = await holding(300);
+    const { local } = await holding(300);
     const off = { ...panelRule('off', 'b.com'), enabled: false };
-    expect(await savePanelRules(local, [...list, off])).toEqual({ saved: true });
+    expect((await save(local, add(off)))?.saved).toBe(true);
 
-    const result = await savePanelRules(local, [...list, { ...off, enabled: true }]);
+    const result = await save(local, { type: 'UPDATE_RULE', data: { ...off, enabled: true } });
 
-    expect(result.saved).toBe(false);
+    expect(result?.saved).toBe(false);
   });
 
   it('still saves a change that adds no enabled rule, even over 300', async () => {
-    const { local, list } = await holding(300);
-    const over = [...list, panelRule('r300', 'a.com/r300')];
-    expect((await savePanelRules(local, over)).saved).toBe(false);
+    const { local } = await holding(301);
 
-    // A disabled rule, an edited token, and a rule turned off are all saved.
+    expect((await save(local, add({ ...panelRule('x', 'x.com'), enabled: false })))?.saved).toBe(
+      true,
+    );
     expect(
-      await savePanelRules(local, [...list, { ...panelRule('x', 'x.com'), enabled: false }]),
-    ).toEqual({
-      saved: true,
-    });
-    const edited = list.map((r, i) => (i === 0 ? { ...r, token: 'new' } : r));
-    expect(await savePanelRules(local, edited)).toEqual({ saved: true });
-    expect(await savePanelRules(local, list.slice(1))).toEqual({ saved: true });
+      (
+        await save(local, {
+          type: 'UPDATE_RULE',
+          data: { ...panelRule('r0', 'a.com/r0'), token: 'new' },
+        })
+      )?.saved,
+    ).toBe(true);
+    expect(
+      (
+        await save(local, {
+          type: 'UPDATE_RULE',
+          data: { ...panelRule('r1', 'a.com/r1'), enabled: false },
+        })
+      )?.saved,
+    ).toBe(true);
+    expect((await save(local, { type: 'DELETE_RULE', data: { id: 'r2' } }))?.saved).toBe(true);
   });
 });

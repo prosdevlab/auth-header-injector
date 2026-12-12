@@ -5,10 +5,9 @@
  * chrome.storage.sync. apply.ts rebuilds Chrome's rules from them, one change at a time.
  */
 
-import { SDK } from '@lytics/sdk-kit';
 import { type AuthRule, type Rule, STORAGE_KEYS, STORAGE_KEYS_V2 } from '@/shared/types';
 import { createApply, type RebuildResult } from './apply';
-import { savePanelRules, toPanelRule } from './panelShape';
+import { type PanelChange, savePanelChange, toPanelRule } from './panelShape';
 import { getEnabled, getRules, migrate, setEnabled } from './storage';
 import {
   extractHostname,
@@ -19,16 +18,6 @@ import {
 import { createQueue, once } from './utils/serial';
 
 console.log('[Auth Header Injector] Initializing...');
-
-// Create SDK instance
-const sdk = new SDK({
-  name: 'auth-header-injector',
-  version: '0.1.1',
-});
-
-sdk.on('sdk:ready', () => {
-  console.log('[Auth Header Injector] Ready!');
-});
 
 // ============================================================================
 // OPTIMIZED REQUEST TRACKING
@@ -104,7 +93,6 @@ async function migrateAndApply(): Promise<void> {
  * once per worker. Every message handler waits for it.
  */
 const start = once(async () => {
-  await sdk.init();
   await migrateAndApply();
   cachedRules = (await getRules(local)).map(toPanelRule);
 });
@@ -227,15 +215,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           break;
         }
 
-        case 'SET_RULES': {
-          const saved = await serial(() => savePanelRules(local, message.data as AuthRule[]));
+        // One change each: added, edited, deleted or reordered. The reply carries every rule.
+        case 'ADD_RULE':
+        case 'UPDATE_RULE':
+        case 'DELETE_RULE':
+        case 'REORDER': {
+          const saved = await serial(() => savePanelChange(local, message as PanelChange));
           if (!saved.saved) {
             sendResponse({ success: false, error: saved.reason }); // nothing changed
             break;
           }
           // A save succeeds even if Chrome refuses the rules: then none apply, and the error is stored.
           await applyOrLog();
-          sendResponse({ success: true });
+          sendResponse({ success: true, data: saved.rules });
           break;
         }
 
