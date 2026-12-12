@@ -7,7 +7,7 @@ import { cn } from '@/shared/lib/utils';
 const buttonVariants = cva(
   // Material 3 buttons: fully round, a state layer for hover and press, and the disabled look (38% content,
   // 12% container). The focus ring is global (globals.css).
-  'state-layer inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-colors disabled:pointer-events-none disabled:text-on-surface/38 [&_svg]:pointer-events-none [&_svg]:size-[18px] [&_svg]:shrink-0',
+  'state-layer inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-[13px] font-semibold transition-colors disabled:pointer-events-none disabled:text-on-surface/38 [&_svg]:pointer-events-none [&_svg]:size-[18px] [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -25,7 +25,7 @@ const buttonVariants = cva(
         link: 'text-primary',
       },
       size: {
-        default: 'h-10 px-6',
+        default: 'h-10 px-5',
         sm: 'h-8 px-3 text-xs',
         lg: 'h-11 px-8',
         icon: 'h-10 w-10',
