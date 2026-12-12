@@ -51,9 +51,18 @@ AUTH_HI_EXTENSION=/tmp/auth-hi-X.Y.Z pnpm test:e2e
 In the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole), signed in with the
 account that owns the listing:
 
-1. **Auth HI!** → **Package** → **Upload new package**, and pick the zip.
+1. **Auth HI!** → **Package** → **Upload new package**, and pick the zip. Only one package can be in review: if
+   the button is disabled, a review is pending. Cancel it from the item's page (not the Package tab) to replace
+   it, which puts you back at the end of the queue.
 2. **Store listing** → **Description**: add a line for the new version under "What's new". The package has no
    release-notes field of its own.
-3. **Submit for review.** A change to permissions asks for a justification; nothing else should.
+3. **Privacy**: if the update changes what the extension stores, sends or asks permission for, update the
+   single-purpose statement, each permission's justification and the data-usage answers so they match the
+   [privacy policy](https://prosdevlab.com/auth-hi/privacy). The form certifies that they do.
+4. **Submit for review.** Leave "only contains changes to safe static rules for declarativeNetRequest" unticked:
+   Auth HI! builds its rules at runtime, so that box never describes an update. Tick "Publish automatically
+   after it has passed review".
 
-Review takes from a few hours to a few days. Once it's approved, Chrome updates everyone.
+The store says review can take up to several weeks; broad permissions slow it. Once it's approved, Chrome
+updates everyone. **Roll back to previous version**, on the Package tab, rolls back the live version; it does
+not cancel a pending review.
