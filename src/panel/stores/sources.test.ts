@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Rule } from '@/shared/types';
-import { answer, enabledSource, rulesSource, statsSource, tabSource } from './sources';
+import { answer, enabledSource, Refused, rulesSource, statsSource, tabSource } from './sources';
 
 type Listener = (...args: never[]) => void;
 
@@ -27,8 +27,10 @@ const runtime = (reply: unknown) => ({ sendMessage: vi.fn(async () => reply) }) 
 describe('answer', () => {
   it('gives the data of a reply, and throws the error of a refusal or of no reply', () => {
     expect(answer({ success: true, data: 3 })).toBe(3);
+    expect(() => answer({ success: false, error: 'Full' })).toThrow(Refused);
     expect(() => answer({ success: false, error: 'Full' })).toThrow('Full');
     expect(() => answer(undefined)).toThrow('Auth HI! didn’t respond.');
+    expect(() => answer(undefined)).not.toThrow(Refused);
   });
 });
 

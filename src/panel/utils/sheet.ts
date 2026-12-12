@@ -1,0 +1,374 @@
+/**
+ * The rule sheet's logic, as pure functions: what's typed (a draft) to a rule and back, each field's
+ * error, the coverage sentence, "Try an address" and the tie question. The sheet only renders these.
+ */
+
+import type { RuleInput, TieAnswer } from '@/background/changes';
+import { byPrecedence, conditionOf, findTies, patternOf, urlFilterOf } from '@/background/rules';
+import { checkFilter, covers } from '@/background/utils/filters';
+import type { AuthScheme, Rule } from '@/shared/types';
+
+/** Which addresses a site rule covers: its host only, or its subdomains too. */
+export type Scope = 'only' | 'subdomains';
+
+/** Everything the sheet holds, as typed. */
+export interface Draft {
+  site: string;
+  scope: Scope;
+  path: string;
+  /** Advanced is open: the raw filter is used, and site, scope and path are set aside. */
+  advanced: boolean;
+  filter: string;
+  scheme: AuthScheme;
+  /** The token, or for Basic the password. */
+  token: string;
+  username: string;
+  label: string;
+  enabled: boolean;
+  /** The answer to a tie: this rule wins, the other rule wins, or none yet. */
+  winner: 'this' | 'other' | null;
+}
+
+/** A new rule: this site only, Bearer, on. */
+export const newDraft = (site = ''): Draft => ({
+  site,
+  scope: 'only',
+  path: '',
+  advanced: false,
+  filter: '',
+  scheme: 'Bearer',
+  token: '',
+  username: '',
+  label: '',
+  enabled: true,
+  winner: null,
+});
+
+/**
+ * A saved rule as the sheet shows it. A rule without `exact` covers subdomains, so it shows that scope;
+ * `*.example.com` shows as `example.com` with subdomains, which makes the same Chrome filter. A raw filter
+ * opens Advanced.
+ */
+export const toDraft = (rule: Rule): Draft => ({
+  ...newDraft(),
+  ...(rule.filter !== undefined
+    ? { advanced: true, filter: rule.filter }
+    : {
+        site: rule.site.replace(/^\*\.?/, ''),
+        scope: rule.exact ? 'only' : 'subdomains',
+        path: rule.path ?? '',
+      }),
+  scheme: rule.scheme,
+  token: rule.token,
+  username: rule.username ?? '',
+  label: rule.label ?? '',
+  enabled: rule.enabled,
+});
+
+/** The site as stored: trimmed and lowercased, without a `*.` (the scope says that). */
+const siteOf = (draft: Draft) =>
+  draft.site
+    .trim()
+    .toLowerCase()
+    .replace(/^\*\.?/, '');
+
+/** The path as stored: trimmed, starting with `/`, or none. */
+const pathOf = (draft: Draft) => {
+  const path = draft.path.trim();
+  if (path === '') return undefined;
+  return path.startsWith('/') ? path : `/${path}`;
+};
+
+/** The rule to send to the worker, with the id it has or will have. */
+export const toRuleInput = (draft: Draft, id: string): RuleInput => {
+  const path = pathOf(draft);
+  const basic = draft.scheme === 'Basic';
+  return {
+    id,
+    ...(draft.advanced
+      ? { site: '', filter: draft.filter.trim() }
+      : {
+          site: siteOf(draft),
+          ...(path ? { path } : {}),
+          ...(draft.scope === 'only' && !draft.site.trim().startsWith('*') ? { exact: true } : {}),
+        }),
+    scheme: draft.scheme,
+    token: basic ? draft.token : draft.token.trim(),
+    ...(basic ? { username: draft.username.trim() } : {}),
+    ...(draft.label.trim() ? { label: draft.label.trim() } : {}),
+    enabled: draft.enabled,
+  };
+};
+
+/** The draft as a stored rule would be, to compare with the others: newest unless it is `saved`. */
+const asRule = (draft: Draft, saved: Rule | undefined, now: number): Rule => ({
+  ...toRuleInput(draft, saved?.id ?? 'draft'),
+  chromeId: saved?.chromeId ?? 0,
+  ...(saved?.order === undefined ? {} : { order: saved.order }),
+  createdAt: saved?.createdAt ?? now,
+  updatedAt: now,
+});
+
+/** A host, with an optional `*.` and port: what the site field takes. */
+const HOST = /^(\*\.)?([a-z0-9-]+\.)*[a-z0-9-]+(:\d{1,5})?$/i;
+
+export type Field = 'site' | 'path' | 'filter' | 'token' | 'username';
+
+/** Each field's problem, worked out from the draft; empty when it can be saved. */
+export const errorsOf = (draft: Draft): Partial<Record<Field, string>> => {
+  const errors: Partial<Record<Field, string>> = {};
+  if (draft.advanced) {
+    const filter = draft.filter.trim();
+    const refused = filter === '' ? 'Enter a filter.' : checkFilter(urlFilterOf(asFilter(filter)));
+    if (refused) errors.filter = refused;
+  } else {
+    const site = draft.site.trim();
+    const ascii = [...site].find((char) => (char.codePointAt(0) ?? 0) > 0x7f);
+    if (site === '') errors.site = 'Enter the site that receives the token, like api.example.com.';
+    else if (ascii) errors.site = `Chrome can't use this site: ${ascii} isn't plain ASCII.`;
+    else if (!HOST.test(site)) {
+      errors.site = 'Enter the site only, like api.example.com. Put what follows a / under Path.';
+    }
+    if (/\s/.test(draft.path.trim())) errors.path = "A path can't contain spaces.";
+  }
+  if (draft.scheme === 'Basic') {
+    if (draft.username.trim() === '') {
+      errors.username = 'Enter a username. For an API key used as a username, paste it here.';
+    }
+  } else if (draft.token.trim() === '') {
+    errors.token = 'Enter a token.';
+  }
+  return errors;
+};
+
+const asFilter = (filter: string): Rule => ({
+  id: '',
+  chromeId: 0,
+  site: '',
+  filter,
+  scheme: 'Bearer',
+  token: '',
+  enabled: true,
+  createdAt: 0,
+  updatedAt: 0,
+});
+
+/** The sentence saying which requests get the header, with the part to show in bold. */
+export interface Coverage {
+  before: string;
+  strong: string;
+  after: string;
+}
+
+const NOT_OPENING = ' Not when you open the page itself.';
+
+export const coverageOf = (draft: Draft): Coverage => {
+  if (draft.advanced) {
+    return {
+      before: 'Sends the header on requests that match this filter, once Chrome accepts it.',
+      strong: '',
+      after: NOT_OPENING,
+    };
+  }
+  const site = siteOf(draft);
+  if (site === '') {
+    return { before: 'Enter a site to see which requests get the header.', strong: '', after: '' };
+  }
+  const subdomains = draft.scope === 'subdomains' || draft.site.trim().startsWith('*');
+  const path = pathOf(draft);
+  const where =
+    path === undefined ? 'any path' : /[/*]$/.test(path) ? `under ${path}` : `${path} and under it`;
+  return {
+    before: 'Sends the header on requests pages make to ',
+    strong: subdomains ? `${site} and its subdomains` : `${site} only`,
+    after: `, ${where}.${NOT_OPENING}`,
+  };
+};
+
+/** A rule's name: its label, or what it covers. */
+export const nameOf = (rule: Rule): string => rule.label || patternOf(rule);
+
+/** The tie the draft would make, and the other rule in it. */
+export interface DraftTie {
+  other: Rule;
+}
+
+/** The first enabled rule the draft would tie with (spec: a person decides), or null. */
+export const tieOf = (
+  draft: Draft,
+  rules: Rule[],
+  saved?: Rule,
+  now = Date.now(),
+): DraftTie | null => {
+  if (!draft.enabled || Object.keys(whereErrors(draft)).length > 0) return null;
+  const mine = asRule(draft, saved, now);
+  const others = rules.filter((rule) => rule.id !== mine.id);
+  const tie = findTies([...others, mine]).find((t) => t.rules.some((rule) => rule.id === mine.id));
+  const other = tie?.rules.find((rule) => rule.id !== mine.id);
+  return other ? { other } : null;
+};
+
+/** The tie answer to send with the save, if the person gave one. */
+export const tieAnswerOf = (
+  draft: Draft,
+  tie: DraftTie | null,
+  id: string,
+): TieAnswer | undefined => {
+  if (!tie || draft.winner === null) return undefined;
+  return draft.winner === 'this'
+    ? { winner: id, loser: tie.other.id }
+    : { winner: tie.other.id, loser: id };
+};
+
+const whereErrors = (draft: Draft) => {
+  const { site, path, filter } = errorsOf(draft);
+  return { ...(site ? { site } : {}), ...(path ? { path } : {}), ...(filter ? { filter } : {}) };
+};
+
+/** What "Try an address" says. */
+export type TryResult =
+  | { kind: 'yes'; text: string }
+  | { kind: 'no'; text: string }
+  | { kind: 'other'; text: string }
+  | { kind: 'fix'; text: string };
+
+/**
+ * Whether an address would get this rule's header: covered by its condition, and this rule winning there
+ * over every other enabled rule that covers it, with a tie answered as the draft answers it. Null for no
+ * address.
+ */
+export const tryAddress = (
+  draft: Draft,
+  rules: Rule[],
+  address: string,
+  saved?: Rule,
+  now = Date.now(),
+): TryResult | null => {
+  const typed = address.trim();
+  if (typed === '') return null;
+  if (Object.keys(whereErrors(draft)).length > 0) {
+    return { kind: 'fix', text: `Fix the ${draft.advanced ? 'filter' : 'site'} to try an address` };
+  }
+  if (!/^https?:\/\//i.test(typed)) {
+    return { kind: 'no', text: 'Enter a full address, starting with https://' };
+  }
+  const mine = asRule(draft, saved, now);
+  if (!covers(conditionOf(mine), typed)) {
+    return { kind: 'no', text: "This address wouldn't get the header" };
+  }
+  if (!draft.enabled)
+    return { kind: 'no', text: 'This rule is off, so no address gets its header' };
+  const tie = tieOf(draft, rules, saved, now);
+  const answered = answer(
+    rules.filter((rule) => rule.id !== mine.id),
+    mine,
+    tie,
+    draft.winner,
+  );
+  const winner = answered
+    .filter((rule) => rule.enabled && covers(conditionOf(rule), typed))
+    .sort(byPrecedence)[0];
+  if (!winner || winner.id === mine.id)
+    return { kind: 'yes', text: 'This address would get the header' };
+  return { kind: 'other', text: `${nameOf(winner)} wins here, so its header is sent instead` };
+};
+
+/** Every rule with the draft among them, the tie answered as the draft answers it. */
+const answer = (
+  others: Rule[],
+  mine: Rule,
+  tie: DraftTie | null,
+  winner: Draft['winner'],
+): Rule[] => {
+  if (!tie || winner === null) return [...others, mine];
+  const [up, down] = winner === 'this' ? [mine, tie.other] : [tie.other, mine];
+  const order = (down.order ?? 0) + 1;
+  return [...others, mine].map((rule) => (rule.id === up.id ? { ...rule, order } : rule));
+};
+
+/** Rejected by `onSave`: the worker's reason, or none when it didn't answer. */
+export class SaveFailed extends Error {
+  constructor(readonly refusal: string | undefined) {
+    super(refusal ?? 'No answer');
+  }
+}
+
+/** Where a failed save shows: at the field it concerns, or in the banner over the sheet. */
+export type Failure =
+  | { field: Field; message: string }
+  | { banner: string /** Nothing answered: trying again may work. */; retry: boolean };
+
+/**
+ * A failed save, placed. `refusal` is the worker's reason, or undefined when it didn't answer. Chrome
+ * refusing a site, path or filter belongs at that field; anything else goes in the banner.
+ */
+export const failureOf = (draft: Draft, refusal: string | undefined): Failure => {
+  if (refusal === undefined) {
+    return { banner: "Auth HI! didn't respond. Nothing you typed was lost.", retry: true };
+  }
+  if (/too long/.test(refusal))
+    return { field: draft.advanced ? 'filter' : 'path', message: refusal };
+  if (refusal.startsWith("Chrome can't use")) {
+    return { field: draft.advanced ? 'filter' : 'site', message: refusal };
+  }
+  return { banner: refusal, retry: false };
+};
+
+/** Everything the sheet remembers, beside what it works out from the draft. */
+export interface SheetState {
+  draft: Draft;
+  /** Save was pressed: show each field's problem from now on. */
+  tried: boolean;
+  saving: boolean;
+  failure: Failure | null;
+  /** The kind of the saved rule, whose secret isn't shown again; null when adding. */
+  savedScheme: AuthScheme | null;
+  /** A new secret is being typed in place of the saved one; always so when adding. */
+  replacing: boolean;
+}
+
+export type SheetAction =
+  | { type: 'edit'; part: Partial<Draft> }
+  | { type: 'chooseKind'; scheme: AuthScheme }
+  | { type: 'replace' }
+  | { type: 'tried' }
+  | { type: 'saving' }
+  | { type: 'failed'; refusal: string | undefined };
+
+/** The sheet as it opens: a new rule, or the rule being edited with its secret kept back. */
+export const openSheet = (rule?: Rule): SheetState => ({
+  draft: rule ? toDraft(rule) : newDraft(),
+  tried: false,
+  saving: false,
+  failure: null,
+  savedScheme: rule ? rule.scheme : null,
+  replacing: !rule || rule.token === '',
+});
+
+/**
+ * The sheet's rules, as one pure function: any edit clears a failed save's message; a new kind of token
+ * needs a new secret, since the saved one meant something else; Replace starts the secret empty.
+ */
+export function sheetReducer(state: SheetState, action: SheetAction): SheetState {
+  switch (action.type) {
+    case 'edit':
+      return { ...state, draft: { ...state.draft, ...action.part }, failure: null };
+    case 'chooseKind': {
+      const newSecret = !state.replacing && action.scheme !== state.savedScheme;
+      return {
+        ...state,
+        draft: { ...state.draft, scheme: action.scheme, ...(newSecret ? { token: '' } : {}) },
+        replacing: state.replacing || newSecret,
+        failure: null,
+      };
+    }
+    case 'replace':
+      return { ...state, draft: { ...state.draft, token: '' }, replacing: true, failure: null };
+    case 'tried':
+      return { ...state, tried: true };
+    case 'saving':
+      return { ...state, saving: true, failure: null };
+    case 'failed':
+      return { ...state, saving: false, failure: failureOf(state.draft, action.refusal) };
+  }
+}
