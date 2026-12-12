@@ -37,10 +37,19 @@ jobs:
       - name: Test
         run: pnpm test
 
-      # The built extension in a real Chromium: turning it off keeps it off, across a restart and a rule save.
+      # The built extension in a real Chromium (tests/e2e, Playwright Test): what a fake Chrome can't check.
       - name: Install Playwright's Chromium
         run: pnpm exec playwright install --with-deps chromium
 
       - name: End-to-end test
         run: pnpm test:e2e
+
+      # A failed test's browser traces: open one with `pnpm exec playwright show-trace <trace.zip>`.
+      - name: Upload the end-to-end traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-traces
+          path: test-results/
+          retention-days: 7
 

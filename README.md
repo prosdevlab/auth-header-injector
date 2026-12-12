@@ -301,7 +301,8 @@ pnpm format
 # Type check
 pnpm type-check
 
-# End-to-end: the built extension in a real Chromium (once: pnpm exec playwright install chromium)
+# End-to-end: the built extension in a real Chromium, with Playwright Test (tests/e2e/*.spec.ts)
+# Once per machine: pnpm exec playwright install chromium
 pnpm build && pnpm test:e2e
 ```
 

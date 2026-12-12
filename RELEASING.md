@@ -43,7 +43,7 @@ you'll upload:
 ```bash
 unzip auth-hi-X.Y.Z.zip -d /tmp/auth-hi-X.Y.Z
 pnpm exec playwright install chromium               # once per machine
-node tests/e2e/off-switch.mjs /tmp/auth-hi-X.Y.Z
+AUTH_HI_EXTENSION=/tmp/auth-hi-X.Y.Z pnpm test:e2e
 ```
 
 ## 5. Upload to the Chrome Web Store

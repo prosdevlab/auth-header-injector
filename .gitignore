@@ -37,3 +37,7 @@ web-ext-artifacts/
 notes/
 
 *.zip
+
+# Playwright
+test-results/
+playwright-report/
