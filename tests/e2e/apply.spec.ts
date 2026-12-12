@@ -12,12 +12,12 @@ test('a rule Chrome refuses leaves no header on any request, until it is fixed',
   const bad = rule('bad', `127.0.0.1:${echoPort}/café`, 'bad-token');
 
   await test.step('a good rule applies', async () => {
-    await extension.send({ type: 'SET_RULES', data: [good] });
+    await extension.add(good);
     await expect.poll(() => extension.header(`http://${host}`)).toBe('Bearer good-token');
   });
 
   await test.step('with a rule Chrome refuses, no rule applies, and the error names it', async () => {
-    await extension.send({ type: 'SET_RULES', data: [good, bad] });
+    await extension.add(bad);
     await expect.poll(() => extension.header(`http://${host}`)).toBeNull();
     expect(await extension.header(`http://127.0.0.1:${echoPort}`)).toBeNull();
     const { apply_error_v2 } = await extension.read('local', ['apply_error_v2']);
@@ -25,7 +25,7 @@ test('a rule Chrome refuses leaves no header on any request, until it is fixed',
   });
 
   await test.step('without it, the good rule applies again and the error clears', async () => {
-    await extension.send({ type: 'SET_RULES', data: [good] });
+    await extension.send({ type: 'DELETE_RULE', data: { id: 'bad' } });
     await expect.poll(() => extension.header(`http://${host}`)).toBe('Bearer good-token');
     expect(await extension.read('local', ['apply_error_v2'])).toEqual({ apply_error_v2: null });
   });

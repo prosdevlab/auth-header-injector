@@ -13,9 +13,7 @@ updates:
       dependencies:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
-    # Until v2: it replaces the sdk-kit plugins with plain modules, and this rule comes out with sdk-kit.
     ignore:
-      - dependency-name: "@lytics/sdk-kit"
       # Until v2: its redesign takes these majors (Tailwind 4, Material Symbols in place of lucide, the
       # rebuilt forms). Minor and patch updates still come through. These rules come out with v2.
       - dependency-name: tailwindcss

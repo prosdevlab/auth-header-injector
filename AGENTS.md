@@ -27,13 +27,11 @@ same checks CI runs.
 
 - `src/manifest.json`: the manifest. The side panel is the only interface it ships.
 - `src/background/`: the service worker. `index.ts` wires it up and answers the panel's messages
-  (`GET_RULES`, `SET_RULES`, `GET_ENABLED`, `SET_ENABLED`, `GET_STATUS`). The modules take the Chrome APIs
+  (`GET_RULES`; one change each: `ADD_RULE`, `UPDATE_RULE`, `DELETE_RULE`, `REORDER`; `GET_ENABLED`,
+  `SET_ENABLED`, `GET_STATUS`). The modules take the Chrome APIs
   they use as arguments: `storage.ts` (storage and the copy from sync), `rules.ts` (pure: Chrome rules,
-  priorities, ties) and `apply.ts` (rebuilds Chrome's rules). `utils/` holds pure functions. sdk-kit
-  (`@lytics/sdk-kit`) is archived and on its way out: don't build new work on it.
+  priorities, ties) and `apply.ts` (rebuilds Chrome's rules). `utils/` holds pure functions.
 - `src/panel/`: the side panel (React). This is the UI users see.
-- `src/popup/` and `src/options/`: built by nothing in the manifest, so users never see them. Don't add work
-  there.
 - `src/components/ui/`: shadcn components. `src/shared/`: types and styles.
 - `tests/setup.ts`: the Chrome API mocks for unit tests. `tests/e2e/`: the end-to-end tests.
 
@@ -41,8 +39,8 @@ same checks CI runs.
 
 - **Rules** live in `chrome.storage.local` as one `rules_v2` item; the on/off switch is `enabled_v2`
   (`src/background/storage.ts`). At startup the worker copies 0.1.x's `auth_rules` and `extension_enabled`
-  from `chrome.storage.sync` once, sets `migrated_v2`, and never writes sync. Today's panel still sends whole
-  lists in the old shape, converted in `src/background/panelShape.ts`. Request stats live in
+  from `chrome.storage.sync` once, sets `migrated_v2`, and never writes sync. Today's panel still shows and
+  sends rules in the old shape, one change per message, converted in `src/background/panelShape.ts`. Request stats live in
   `chrome.storage.local`.
 - **Headers** are added by `declarativeNetRequest` dynamic rules, one per enabled rule, on `xmlhttprequest` and
   `other` requests, each with its rule's `chromeId`. `rebuild()` in `apply.ts` reads the switch first: when it's

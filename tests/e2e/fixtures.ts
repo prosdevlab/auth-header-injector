@@ -22,7 +22,9 @@ const EXTENSION = resolve(process.env.AUTH_HI_EXTENSION ?? 'dist');
 const SETTLE_MS = 1500;
 
 type Message =
-  | { type: 'SET_RULES'; data: AuthRule[] }
+  | { type: 'ADD_RULE'; data: AuthRule }
+  | { type: 'UPDATE_RULE'; data: AuthRule }
+  | { type: 'DELETE_RULE'; data: { id: string } }
   | { type: 'SET_ENABLED'; data: boolean }
   | { type: 'GET_ENABLED' }
   | { type: 'GET_RULES' };
@@ -32,6 +34,8 @@ type Area = 'local' | 'sync';
 export interface Extension {
   /** Sends a message the way the side panel does, from one of the extension's own pages. */
   send(message: Message): Promise<{ success: boolean; data?: unknown }>;
+  /** Adds each rule, one ADD_RULE message at a time, from one panel page. Returns the last reply. */
+  add(...rules: AuthRule[]): Promise<{ success: boolean; data?: unknown; error?: string }>;
   /** The Authorization header a fetch to `path` carries, from a page on `origin`. */
   header(origin: string, path?: string): Promise<string | null>;
   /** Quits the browser and starts it again on the same profile: the extension's startup code runs again. */
@@ -127,6 +131,17 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
     await use({
       send: (message) =>
         inPanel((panel) => panel.evaluate((m) => chrome.runtime.sendMessage(m), message)),
+      add: (...rules) =>
+        inPanel((panel) =>
+          panel.evaluate(async (all) => {
+            let reply = { success: true };
+            for (const data of all) {
+              reply = await chrome.runtime.sendMessage({ type: 'ADD_RULE', data });
+              if (!reply.success) break;
+            }
+            return reply;
+          }, rules),
+        ),
       async header(origin, path = '/echo') {
         const page = await context.newPage();
         await page.goto(`${origin}/`);

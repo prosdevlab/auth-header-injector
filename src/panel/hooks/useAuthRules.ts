@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AuthRule } from '@/shared/types';
 
+/** The worker's rule messages: one change each. */
+type RuleChange =
+  | { type: 'ADD_RULE'; data: AuthRule }
+  | { type: 'UPDATE_RULE'; data: AuthRule }
+  | { type: 'DELETE_RULE'; data: { id: string } };
+
 interface UseAuthRulesReturn {
   rules: AuthRule[];
   loading: boolean;
@@ -36,15 +42,13 @@ export function useAuthRules(): UseAuthRulesReturn {
     }
   }, []);
 
-  const saveRules = useCallback(async (newRules: AuthRule[]) => {
+  /** Sends one change to the worker, then shows every rule as the worker now has them. */
+  const sendChange = useCallback(async (change: RuleChange) => {
     try {
-      const response = await chrome.runtime.sendMessage({
-        type: 'SET_RULES',
-        data: newRules,
-      });
+      const response = await chrome.runtime.sendMessage(change);
 
       if (response.success) {
-        setRules(newRules);
+        setRules(response.data || []);
       } else {
         throw new Error(response.error || 'Failed to save rules');
       }
@@ -64,29 +68,28 @@ export function useAuthRules(): UseAuthRulesReturn {
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
-
-      const newRules = [...rules, newRule];
-      await saveRules(newRules);
+      await sendChange({ type: 'ADD_RULE', data: newRule });
     },
-    [rules, saveRules],
+    [sendChange],
   );
 
   const updateRule = useCallback(
     async (id: string, updates: Partial<AuthRule>) => {
-      const newRules = rules.map((rule) =>
-        rule.id === id ? { ...rule, ...updates, updatedAt: Date.now() } : rule,
-      );
-      await saveRules(newRules);
+      const rule = rules.find((r) => r.id === id);
+      if (!rule) return;
+      await sendChange({
+        type: 'UPDATE_RULE',
+        data: { ...rule, ...updates, updatedAt: Date.now() },
+      });
     },
-    [rules, saveRules],
+    [rules, sendChange],
   );
 
   const deleteRule = useCallback(
     async (id: string) => {
-      const newRules = rules.filter((rule) => rule.id !== id);
-      await saveRules(newRules);
+      await sendChange({ type: 'DELETE_RULE', data: { id } });
     },
-    [rules, saveRules],
+    [sendChange],
   );
 
   // Initial fetch

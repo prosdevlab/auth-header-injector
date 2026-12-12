@@ -50,10 +50,8 @@ test.describe('updating from 0.1.3', () => {
 
     await test.step('a save applies from local, and a restart copies nothing twice', async () => {
       const { data } = await extension.send({ type: 'GET_RULES' });
-      const edited = (data as AuthRule[]).map((r) =>
-        r.id === 'site' ? { ...r, token: 'edited-token' } : r,
-      );
-      await extension.send({ type: 'SET_RULES', data: edited });
+      const siteRule = (data as AuthRule[]).find((r) => r.id === 'site') as AuthRule;
+      await extension.send({ type: 'UPDATE_RULE', data: { ...siteRule, token: 'edited-token' } });
       await expect.poll(() => extension.header(site, '/other')).toBe('Bearer edited-token');
 
       await extension.restart();
@@ -74,7 +72,7 @@ test('50 rules with 2 KB tokens save, survive a restart and apply', async ({
   const token = (i: number) => `${'x'.repeat(2048)}-${i}`;
   const rules = Array.from({ length: 50 }, (_, i) => rule(`r${i}`, `${host}/r${i}`, token(i)));
 
-  expect(await extension.send({ type: 'SET_RULES', data: rules })).toMatchObject({ success: true });
+  expect(await extension.add(...rules)).toMatchObject({ success: true });
   await expect.poll(() => extension.header(`http://${host}`, '/r49')).toBe(`Bearer ${token(49)}`);
 
   await extension.restart();
@@ -93,7 +91,7 @@ test("rules arriving late from sync are added, and replace none of this computer
   const host = `localhost:${echoPort}`;
   const other = `127.0.0.1:${echoPort}`;
 
-  await extension.send({ type: 'SET_RULES', data: [rule('mine', host, 'typed-here')] });
+  await extension.add(rule('mine', host, 'typed-here'));
   await expect.poll(() => extension.header(`http://${host}`)).toBe('Bearer typed-here');
   expect(await extension.read('local', ['migrated_v2'])).toEqual({});
 

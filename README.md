@@ -5,7 +5,6 @@ A Chrome extension that automatically injects authentication headers into HTTP r
 [![CI](https://github.com/prosdevlab/auth-header-injector/actions/workflows/ci.yml/badge.svg)](https://github.com/prosdevlab/auth-header-injector/actions/workflows/ci.yml)
 ![Chrome Version](https://img.shields.io/badge/chrome-v114+-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-[![SDK Kit](https://img.shields.io/badge/built_with-SDK_Kit-purple)](https://github.com/lytics/sdk-kit)
 
 ## Features
 
@@ -158,7 +157,6 @@ If you don't see matches, your pattern might be too narrow (e.g., using `*.domai
 - **Manifest V3** - Latest Chrome extension API
 - **React 19** - UI framework
 - **Shadcn UI** - Component library (Radix UI + Tailwind)
-- **SDK Kit** - Plugin architecture for service worker
 - **Vite** - Build tool with watch mode
 - **TypeScript** - Type safety
 - **Vitest** - Unit testing
@@ -168,10 +166,10 @@ If you don't see matches, your pattern might be too narrow (e.g., using `*.domai
 ```
 src/
 ├── background/          # Service worker
-│   ├── plugins/        # SDK Kit plugins
-│   │   ├── chromeStorage.ts       # Persistent storage
-│   │   ├── patternMatcher.ts      # URL pattern matching
-│   │   └── requestInterceptor.ts  # Header injection
+│   ├── index.ts        # Wires the modules: startup, messages, the action click
+│   ├── storage.ts      # Rules and the switch in local storage; the copy from sync
+│   ├── rules.ts        # Stored rules to Chrome rules: filters, priorities, ties
+│   ├── apply.ts        # Rebuilds Chrome's rules, one change at a time
 │   └── utils/
 │       └── requestTracking.ts     # Pure functions for tracking
 ├── panel/              # Side panel UI
@@ -430,7 +428,6 @@ MIT License - see [LICENSE](LICENSE) for details
 
 ## Acknowledgments
 
-- [SDK Kit](https://github.com/lytics/sdk-kit) - Plugin architecture for Chrome extensions
 - [Shadcn UI](https://ui.shadcn.com/) - Component library
 - [Lucide Icons](https://lucide.dev/) - Icon set
 - [Chrome Extensions Docs](https://developer.chrome.com/docs/extensions/) - API reference
