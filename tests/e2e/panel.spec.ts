@@ -42,7 +42,7 @@ test('the switch is reached by keyboard, shows a focus ring, and turns Auth HI! 
 
   await panel.keyboard.press('Space');
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  await expect(panel.getByText('Not adding any headers')).toBeVisible();
+  await expect(panel.getByText('No headers are being added')).toBeVisible();
   expect(await extension.send({ type: 'GET_ENABLED' })).toMatchObject({ data: false });
 
   await panel.keyboard.press('Space');

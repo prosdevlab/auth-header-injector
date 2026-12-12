@@ -65,7 +65,14 @@ export const STORAGE_KEYS_V2 = {
   MIGRATED: 'migrated_v2',
   NEXT_CHROME_ID: 'next_chrome_id_v2',
   APPLY_ERROR: 'apply_error_v2',
+  /** Rules a migration copied, for the panel's "What changed": removed when it's dismissed. */
+  WHATS_NEW: 'whats_new_v2',
 } as const;
+
+/** What the panel says once after an update: the rules the migration copied. */
+export interface WhatsNew {
+  ruleIds: string[];
+}
 
 /**
  * Why Chrome's rules couldn't be rebuilt, for the panel to show. While one is stored, no rule is applied.

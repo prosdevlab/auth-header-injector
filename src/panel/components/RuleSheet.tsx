@@ -33,6 +33,8 @@ interface RuleSheetProps {
   ruleId: string;
   /** The rule being edited; none to add one. */
   rule?: Rule;
+  /** When adding: the rule to copy the kind of token and secret from (Duplicate for another site). */
+  copyOf?: Rule;
   /** Every saved rule, to find ties and the rule that wins an address. */
   rules: Rule[];
   /** The active tab's host, offered as the site. */
@@ -66,6 +68,7 @@ const KIND_HINTS: Record<AuthScheme, string | undefined> = {
 export function RuleSheet({
   ruleId,
   rule,
+  copyOf,
   rules,
   tabHost,
   onSave,
@@ -73,7 +76,9 @@ export function RuleSheet({
   onCopy,
   onDelete,
 }: RuleSheetProps) {
-  const [state, dispatch] = useReducer(sheetReducer, rule, openSheet);
+  const [state, dispatch] = useReducer(sheetReducer, [rule, copyOf] as const, ([r, c]) =>
+    openSheet(r, c),
+  );
   const { draft, tried, saving, failure, replacing } = state;
   const [showToken, setShowToken] = useState(false);
   const [address, setAddress] = useState('');

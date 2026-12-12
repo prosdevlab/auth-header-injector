@@ -8,6 +8,7 @@ import {
   getNextChromeId,
   migrate,
   type StorageArea,
+  setRules,
 } from './storage';
 import { toUrlFilter } from './utils/patterns';
 import { createQueue, once } from './utils/serial';
@@ -126,7 +127,7 @@ describe('migrate', () => {
         : { auth_rules: rules, extension_enabled: enabled },
     );
 
-  it('copies the rules, switch, counter and marker in one set, and never writes sync', async () => {
+  it('copies the rules, switch, counter, marker and what it copied in one set, and never writes sync', async () => {
     const local = area();
     const sync = synced([v1('a', 'a.com'), v1('b', 'b.com/v1')], false);
 
@@ -138,9 +139,19 @@ describe('migrate', () => {
       enabled_v2: false,
       next_chrome_id_v2: 3,
       migrated_v2: true,
+      whats_new_v2: { ruleIds: ['a', 'b'] },
     });
     expect(sync.set).not.toHaveBeenCalled();
     expect(sync.data.auth_rules).toHaveLength(2);
+  });
+
+  it('has nothing to say when nothing was copied', async () => {
+    const local = area();
+    const before = [fromV1(v1('a', 'a.com'), 1)];
+    await setRules(local, before, 2);
+    await migrate(local, synced([v1('a2', 'a.com')]));
+    expect(local.data.migrated_v2).toBe(true);
+    expect(local.data.whats_new_v2).toBeUndefined();
   });
 
   it('leaves no marker when the write fails, and copies on the next run', async () => {

@@ -141,6 +141,7 @@ export async function migrate(local: StorageArea, sync: StorageArea): Promise<Mi
       : {}),
     [KEYS.NEXT_CHROME_ID]: next,
     [KEYS.MIGRATED]: true,
+    ...(added.length > 0 ? { [KEYS.WHATS_NEW]: { ruleIds: added.map((rule) => rule.id) } } : {}),
   });
   return { copied: added.length, done: true };
 }

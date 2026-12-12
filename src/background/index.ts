@@ -5,7 +5,7 @@
  * chrome.storage.sync. apply.ts rebuilds Chrome's rules from them, one change at a time.
  */
 
-import { STORAGE_KEYS } from '@/shared/types';
+import { STORAGE_KEYS, STORAGE_KEYS_V2 } from '@/shared/types';
 import { createApply, type RebuildResult } from './apply';
 import { type RuleChange, saveChange } from './changes';
 import { matchedOn } from './matched';
@@ -130,6 +130,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case 'ADD_RULE':
         case 'UPDATE_RULE':
         case 'DELETE_RULE':
+        case 'RESTORE_RULE':
         case 'REORDER': {
           const saved = await serial(() =>
             saveChange(local, message as RuleChange, (regex) =>
@@ -155,6 +156,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const enabled = message.data as boolean;
           await serial(() => setEnabled(local, enabled));
           await apply(); // off removes every rule; a failure to remove them reaches the panel
+          sendResponse({ success: true });
+          break;
+        }
+
+        // "What changed" was read: it isn't shown again.
+        case 'DISMISS_WHATS_NEW': {
+          await serial(() => local.remove(STORAGE_KEYS_V2.WHATS_NEW));
           sendResponse({ success: true });
           break;
         }

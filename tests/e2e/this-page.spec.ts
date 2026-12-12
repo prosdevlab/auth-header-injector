@@ -70,6 +70,7 @@ test('a tab no rule matched says so, and offers to add a rule for it', async ({
   extension,
   echoPort,
 }) => {
+  await extension.add(rule('elsewhere', 'elsewhere.example', 'tok'));
   const { panel } = await siteAndPanel(extension, `http://127.0.0.1:${echoPort}`);
   await thisPage(panel).getByRole('button', { name: 'Refresh' }).click();
 
@@ -81,6 +82,7 @@ test('a tab no rule matched says so, and offers to add a rule for it', async ({
 test("on Chrome's own pages it explains that no rule applies, without calling", async ({
   extension,
 }) => {
+  await extension.add(rule('elsewhere', 'elsewhere.example', 'tok'));
   const site = await extension.page('about:blank');
   const panel = await extension.openPanel();
   await countMatchedCalls(panel);
@@ -92,6 +94,7 @@ test("on Chrome's own pages it explains that no rule applies, without calling", 
 });
 
 test('with Auth HI! off, This page is hidden', async ({ extension, echoPort }) => {
+  await extension.add(rule('elsewhere', 'elsewhere.example', 'tok'));
   await extension.send({ type: 'SET_ENABLED', data: false });
   const { panel } = await siteAndPanel(extension, `http://127.0.0.1:${echoPort}`);
   await expect(panel.getByText('Off', { exact: true })).toBeVisible();

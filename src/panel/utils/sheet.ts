@@ -36,6 +36,14 @@ export interface Draft {
   winner: 'this' | 'other' | null;
 }
 
+/** A copy of a rule for another site: its kind of token and secret, with the site left to name. */
+export const duplicateDraft = (rule: Rule): Draft => ({
+  ...newDraft(),
+  scheme: rule.scheme,
+  token: rule.token,
+  username: rule.username ?? '',
+});
+
 /** A new rule: this site only, Bearer, on. */
 export const newDraft = (site = ''): Draft => ({
   site,
@@ -366,9 +374,12 @@ export type SheetAction =
   | { type: 'saving' }
   | { type: 'failed'; refusal: string | undefined };
 
-/** The sheet as it opens: a new rule, or the rule being edited with its secret kept back. */
-export const openSheet = (rule?: Rule): SheetState => ({
-  draft: rule ? toDraft(rule) : newDraft(),
+/**
+ * The sheet as it opens: a new rule, a copy of `copyOf` for another site (its kind and secret, the site
+ * empty), or the rule being edited with its secret kept back.
+ */
+export const openSheet = (rule?: Rule, copyOf?: Rule): SheetState => ({
+  draft: rule ? toDraft(rule) : copyOf ? duplicateDraft(copyOf) : newDraft(),
   tried: false,
   saving: false,
   failure: null,

@@ -31,7 +31,7 @@ describe('statusLine', () => {
     [true, 1, 1, 'Adding headers with 1 of 1 rule'],
     [true, 0, 2, 'Adding headers with 0 of 2 rules'],
     [true, 0, 0, 'No rules yet'],
-    [false, 3, 4, 'Not adding any headers'],
+    [false, 3, 4, 'No headers are being added'],
   ])('on %s, %i of %i enabled: %s', (on, enabled, all, text) => {
     expect(statusLine(on, enabled, all)).toBe(text);
   });

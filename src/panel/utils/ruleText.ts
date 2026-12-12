@@ -1,4 +1,5 @@
-import type { AuthScheme } from '@/shared/types';
+import { isExact } from '@/background/rules';
+import type { AuthScheme, Rule } from '@/shared/types';
 
 /** How the panel names each kind of token. Raw is stored as Raw and shown as "As is". */
 const SCHEME_NAMES: Record<AuthScheme, string> = { Bearer: 'Bearer', Basic: 'Basic', Raw: 'As is' };
@@ -21,10 +22,33 @@ export function lastFour(token: string): string | undefined {
   return token.length < SHORT_TOKEN ? undefined : token.slice(-4);
 }
 
-/** The header's status line under "On" or "Off". */
-export function statusLine(on: boolean, enabledRules: number, allRules: number): string {
-  if (!on) return 'Not adding any headers';
+/** The header's status line under "On" or "Off". While Chrome refuses the rules, none is added. */
+export function statusLine(
+  on: boolean,
+  enabledRules: number,
+  allRules: number,
+  refused = false,
+): string {
+  if (!on) return 'No headers are being added';
+  if (refused) return 'No headers are being added: Chrome refused a rule';
   if (allRules === 0) return 'No rules yet';
   const rules = allRules === 1 ? 'rule' : 'rules';
   return `Adding headers with ${enabledRules} of ${allRules} ${rules}`;
+}
+
+/**
+ * What a rule covers, as its row says it: "api.github.com" for one host, "staging.example.com and its
+ * subdomains", or a filter "kept as written".
+ */
+export function coverText(rule: Rule): string {
+  if (rule.filter !== undefined) return `${rule.filter}, kept as written`;
+  const where = `${rule.site.replace(/^\*\.?/, '')}${rule.path ?? ''}`;
+  return isExact(rule) ? where : `${where} and its subdomains`;
+}
+
+/** A rule's kind of token, as its row says it: a Basic rule by its user, never its password. */
+export function kindText(rule: Rule): string {
+  return rule.scheme === 'Basic'
+    ? `Basic, user ${rule.username ?? ''}`
+    : tokenSummary(rule.scheme, rule.token);
 }

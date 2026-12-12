@@ -18,7 +18,14 @@ const rule: Rule = {
 const noop = () => {};
 const html = (r: Rule) =>
   renderToStaticMarkup(
-    <RuleRow rule={r} onToggle={noop} onEdit={noop} onDelete={noop} onCopyToken={noop} />,
+    <RuleRow
+      rule={r}
+      onToggle={noop}
+      onEdit={noop}
+      onDelete={noop}
+      onCopyToken={noop}
+      onDuplicate={noop}
+    />,
   );
 
 describe('RuleRow', () => {
