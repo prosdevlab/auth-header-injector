@@ -14,10 +14,8 @@ updates:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
     ignore:
-      # Until v2: its redesign takes these majors (Tailwind 4, the rebuilt forms). Minor and patch updates
-      # still come through. These rules come out with v2.
-      - dependency-name: tailwindcss
-        update-types: ["version-update:semver-major"]
+      # Until v2: its rebuilt forms take this major. Minor and patch updates still come through. This rule
+      # comes out with v2.
       - dependency-name: "@hookform/resolvers"
         update-types: ["version-update:semver-major"]
 

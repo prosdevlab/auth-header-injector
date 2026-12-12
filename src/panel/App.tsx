@@ -99,7 +99,7 @@ export function App() {
   return (
     <div className="h-screen flex flex-col bg-background">
       {/* Header (Sticky) */}
-      <div className="sticky top-0 z-20 border-b border-border bg-card/50 backdrop-blur-sm">
+      <div className="sticky top-0 z-20 border-b border-border bg-card/50 backdrop-blur-xs">
         <div className="flex items-center justify-between px-4 py-4">
           <div className="flex items-center gap-2">
             <Label htmlFor="extension-enabled" className="cursor-pointer text-sm font-medium">

@@ -46,7 +46,7 @@ export function ContextBar({
   const hasMultipleActiveRules = activeRulesCount >= 2;
 
   return (
-    <div className="sticky top-[60px] z-10 border-b border-border bg-muted/30 backdrop-blur-sm p-3">
+    <div className="sticky top-[60px] z-10 border-b border-border bg-muted/30 backdrop-blur-xs p-3">
       <div className="px-4 py-3 space-y-2">
         {/* Multiple Rules Warning */}
         {activeRulesCount > 0 &&

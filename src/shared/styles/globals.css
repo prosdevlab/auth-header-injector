@@ -1,20 +1,98 @@
+@import "tailwindcss";
+@import "tw-animate-css";
 @import "./tokens.css";
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/*
+ * Tailwind's theme, from the colour roles in tokens.css: `bg-surface-container`, `text-on-surface-variant`,
+ * `bg-primary/10`. `inline` keeps each a reference to its role, so light and dark switch with Chrome.
+ */
+@theme inline {
+  --color-surface: var(--md-surface);
+  --color-surface-container-lowest: var(--md-surface-container-lowest);
+  --color-surface-container-low: var(--md-surface-container-low);
+  --color-surface-container: var(--md-surface-container);
+  --color-surface-container-high: var(--md-surface-container-high);
+  --color-surface-container-highest: var(--md-surface-container-highest);
+  --color-on-surface: var(--md-on-surface);
+  --color-on-surface-variant: var(--md-on-surface-variant);
+  --color-outline: var(--md-outline);
+  --color-outline-variant: var(--md-outline-variant);
+  --color-primary: var(--md-primary);
+  --color-on-primary: var(--md-on-primary);
+  --color-primary-container: var(--md-primary-container);
+  --color-on-primary-container: var(--md-on-primary-container);
+  --color-secondary-container: var(--md-secondary-container);
+  --color-on-secondary-container: var(--md-on-secondary-container);
+  --color-inverse-surface: var(--md-inverse-surface);
+  --color-inverse-on-surface: var(--md-inverse-on-surface);
+  --color-inverse-primary: var(--md-inverse-primary);
+  --color-error: var(--md-error);
+  --color-on-error: var(--md-on-error);
+  --color-error-container: var(--md-error-container);
+  --color-on-error-container: var(--md-on-error-container);
+  --color-success: var(--md-success);
+  --color-on-success: var(--md-on-success);
+  --color-success-container: var(--md-success-container);
+  --color-on-success-container: var(--md-on-success-container);
+  --color-warning: var(--md-warning);
+  --color-warning-container: var(--md-warning-container);
+  --color-scrim: var(--md-scrim);
+
+  /* shadcn's names, mapped onto the roles rather than kept beside them. */
+  --color-border: var(--md-outline-variant);
+  --color-input: var(--md-outline);
+  --color-ring: var(--md-primary);
+  --color-background: var(--md-surface);
+  --color-foreground: var(--md-on-surface);
+  --color-primary-foreground: var(--md-on-primary);
+  --color-secondary: var(--md-secondary-container);
+  --color-secondary-foreground: var(--md-on-secondary-container);
+  --color-destructive: var(--md-error);
+  --color-destructive-foreground: var(--md-on-error);
+  --color-muted: var(--md-surface-container-high);
+  --color-muted-foreground: var(--md-on-surface-variant);
+  --color-accent: var(--md-secondary-container);
+  --color-accent-foreground: var(--md-on-secondary-container);
+  --color-popover: var(--md-surface-container);
+  --color-popover-foreground: var(--md-on-surface);
+  --color-card: var(--md-surface-container-low);
+  --color-card-foreground: var(--md-on-surface);
+}
+
+@theme {
+  /* Corners of 4, 8, 12 or full: no other radius. */
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
 
 @layer base {
-  * {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
     border-color: var(--md-outline-variant);
   }
 
   body {
     background-color: var(--md-surface);
     color: var(--md-on-surface);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans);
     font-size: 13px;
     line-height: 1.4;
+  }
+
+  /* Tailwind 4 leaves buttons with the default cursor; controls here keep the pointer. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 
   /* One focus ring for every control: 3px of primary, outside a 2px gap. */
@@ -24,17 +102,15 @@
   }
 }
 
-@layer components {
-  /*
-   * Material 3 state layer: the control's content colour over it, at 8% on hover and 12% when pressed or
-   * focused. Put it on any control: `<button class="state-layer ...">`.
-   */
-  .state-layer {
-    position: relative;
-    isolation: isolate;
-  }
+/*
+ * Material 3 state layer: the control's content colour over it, at 8% on hover and 12% when pressed or
+ * focused. Put it on any control: `<button class="state-layer ...">`.
+ */
+@utility state-layer {
+  position: relative;
+  isolation: isolate;
 
-  .state-layer::before {
+  &::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -46,18 +122,18 @@
     transition: opacity 150ms;
   }
 
-  .state-layer:hover::before {
+  &:hover::before {
     opacity: 0.08;
   }
 
-  .state-layer:focus-visible::before,
-  .state-layer:active::before,
-  .state-layer[data-highlighted]::before {
+  &:focus-visible::before,
+  &:active::before,
+  &[data-highlighted]::before {
     opacity: 0.12;
   }
 
-  .state-layer:disabled::before,
-  .state-layer[data-disabled]::before {
+  &:disabled::before,
+  &[data-disabled]::before {
     opacity: 0;
   }
 }

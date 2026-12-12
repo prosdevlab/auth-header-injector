@@ -97,8 +97,9 @@ same checks CI runs.
 
 ## Toolchain
 
-Node 26, pnpm 10.14, TypeScript 7, Vite 8 with `vite-plugin-web-extension`, React 19, Tailwind 3, Biome 2 (it skips
-Markdown and YAML), Vitest 5, Playwright Test. Commit messages follow Conventional Commits, checked by commitlint:
+Node 26, pnpm 10.14, TypeScript 7, Vite 8 with `vite-plugin-web-extension`, React 19, Tailwind 4 (configured in
+`src/shared/styles/globals.css`, through `@tailwindcss/vite`), Biome 2 (it skips Markdown and YAML), Vitest 5,
+Playwright Test. Commit messages follow Conventional Commits, checked by commitlint:
 body lines at most 100 characters.
 
 ## Review checklist

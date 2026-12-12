@@ -59,7 +59,7 @@ export function RuleCard({
             <div className="flex items-center gap-2">
               <p className="text-xs font-mono text-muted-foreground truncate">{rule.pattern}</p>
               {requestCount !== undefined && requestCount > 0 && (
-                <span className="inline-flex items-center rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary flex-shrink-0">
+                <span className="inline-flex items-center rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary shrink-0">
                   {requestCount} request{requestCount === 1 ? '' : 's'}
                 </span>
               )}
@@ -67,7 +67,7 @@ export function RuleCard({
           </div>
 
           {/* Status & Menu */}
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <Switch
               checked={rule.enabled}
               onCheckedChange={onToggle}

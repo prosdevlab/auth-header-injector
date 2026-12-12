@@ -75,7 +75,7 @@ export function ActivityStatus({ requestCount, lastSeen, domains }: ActivityStat
             <div key={domain} className="px-2 py-1.5 rounded bg-muted/50 border border-border/50">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium truncate">{domain}</span>
-                <span className="text-xs text-muted-foreground flex-shrink-0">
+                <span className="text-xs text-muted-foreground shrink-0">
                   {stat.count} request{stat.count === 1 ? '' : 's'}
                 </span>
               </div>
