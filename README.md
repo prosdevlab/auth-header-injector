@@ -106,6 +106,10 @@ Requests to: github.com/api/...  # Matched!
 Requests to: api.github.com/...  # Matched!
 ```
 
+A pattern that starts with a site matches that site and its subdomains, from the start of the domain:
+`api.github.com` never matches an address that only mentions it, such as in a query string. When two
+rules match, the one with the longer path wins.
+
 #### 🎯 Real-World Examples
 
 **GitHub**
@@ -114,7 +118,7 @@ Pattern: *github.com
 Matches:
   ✅ https://github.com/api/...
   ✅ https://api.github.com/...
-  ✅ https://raw.githubusercontent.com/...
+  ❌ https://other.site/?next=github.com (only mentions it)
 ```
 
 **Multi-environment API**
@@ -124,7 +128,7 @@ Label: Lytics (All Environments)
 Matches:
   ✅ https://api.lytics.io/...
   ✅ https://c.lytics.io/...
-  ❌ https://lytics.io (base domain)
+  ✅ https://lytics.io (the domain itself, since 0.1.3)
 ```
 
 **Staging Only**

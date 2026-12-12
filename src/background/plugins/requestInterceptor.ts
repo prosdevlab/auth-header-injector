@@ -24,7 +24,7 @@
 
 import type { Plugin } from '@lytics/sdk-kit';
 import type { AuthRule, AuthScheme } from '../../shared/types';
-import { calculateSpecificity } from '../utils/requestTracking';
+import { calculateSpecificity, toUrlFilter } from '../utils/requestTracking';
 
 /**
  * Build Authorization header value based on scheme
@@ -195,21 +195,22 @@ export function requestInterceptorPlugin(plugin: Plugin, instance: any, _config:
           // Convert auth rules to Chrome rules
           // Sort by specificity (most specific first) for consistent ordering
           // This ensures Chrome uses the most specific matching rule when multiple match
-          const sortedRules = [...enabledRules].sort((a, b) => {
-            const specificityA = calculateSpecificity(a.pattern);
-            const specificityB = calculateSpecificity(b.pattern);
-            return specificityB - specificityA; // Higher specificity first
-          });
+          // Most specific first. Ties go to the longer pattern, then the older rule, so the order (and
+          // which rule Chrome applies) never depends on Chrome's unspecified order for equal priorities.
+          const sortedRules = [...enabledRules].sort(
+            (a, b) =>
+              calculateSpecificity(b.pattern) - calculateSpecificity(a.pattern) ||
+              b.pattern.length - a.pattern.length ||
+              a.createdAt - b.createdAt,
+          );
 
           // Chrome priorities: higher number = higher priority (executed first)
           // Assign priorities based on specificity so more specific rules win
           // Use range 1-1000+ to ensure positive priorities
           // More specific patterns get higher priority (win when multiple match)
           const chromeRules = sortedRules.map((authRule, index) => {
-            const specificity = calculateSpecificity(authRule.pattern);
-            // Convert specificity to priority (higher specificity = higher priority)
-            // Specificity can be negative for very broad patterns, so add 1000
-            const priority = 1000 + specificity;
+            // One priority per rule, from its place in the sorted list: no two rules tie.
+            const priority = 1000 + sortedRules.length - index;
 
             return {
               id: index + 1, // Chrome IDs are 1-based
@@ -225,7 +226,7 @@ export function requestInterceptorPlugin(plugin: Plugin, instance: any, _config:
                 ],
               },
               condition: {
-                urlFilter: authRule.pattern,
+                urlFilter: toUrlFilter(authRule.pattern),
                 resourceTypes: [
                   chrome.declarativeNetRequest.ResourceType.XMLHTTPREQUEST,
                   chrome.declarativeNetRequest.ResourceType.OTHER,

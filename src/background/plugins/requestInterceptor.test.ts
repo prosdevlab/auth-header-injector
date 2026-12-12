@@ -54,8 +54,8 @@ describe('Request Interceptor Plugin', () => {
 
       // Rules are sorted by specificity (most specific first)
       // api.test.com (30) should come before *.example.com (19)
-      const apiTestRule = call?.addRules?.find((r) => r.condition.urlFilter === 'api.test.com');
-      const wildcardRule = call?.addRules?.find((r) => r.condition.urlFilter === '*.example.com');
+      const apiTestRule = call?.addRules?.find((r) => r.condition.urlFilter === '||api.test.com^');
+      const wildcardRule = call?.addRules?.find((r) => r.condition.urlFilter === '||example.com^');
 
       expect(apiTestRule?.action.requestHeaders?.[0]?.value).toBe('Bearer token456');
       expect(apiTestRule?.priority).toBeGreaterThan(wildcardRule?.priority ?? 0);
@@ -179,9 +179,9 @@ describe('Request Interceptor Plugin', () => {
 
       // Rules are sorted by specificity (most specific first)
       // api.basic.com (30) > *.example.com (19) = *.lytics.io (19)
-      const basicRule = call?.addRules?.find((r) => r.condition.urlFilter === 'api.basic.com');
-      const exampleRule = call?.addRules?.find((r) => r.condition.urlFilter === '*.example.com');
-      const lyticsRule = call?.addRules?.find((r) => r.condition.urlFilter === '*.lytics.io');
+      const basicRule = call?.addRules?.find((r) => r.condition.urlFilter === '||api.basic.com^');
+      const exampleRule = call?.addRules?.find((r) => r.condition.urlFilter === '||example.com^');
+      const lyticsRule = call?.addRules?.find((r) => r.condition.urlFilter === '||lytics.io^');
 
       expect(basicRule?.action.requestHeaders?.[0]?.value).toBe('Basic base64token');
       expect(exampleRule?.action.requestHeaders?.[0]?.value).toBe('Bearer bearer_token');
@@ -226,10 +226,10 @@ describe('Request Interceptor Plugin', () => {
 
       // More specific pattern should have higher priority
       const specificPatternRule = call?.addRules?.find(
-        (r) => r.condition.urlFilter === 'api.staging.example.com',
+        (r) => r.condition.urlFilter === '||api.staging.example.com^',
       );
       const lessSpecificPatternRule = call?.addRules?.find(
-        (r) => r.condition.urlFilter === '*.example.com',
+        (r) => r.condition.urlFilter === '||example.com^',
       );
 
       expect(specificPatternRule?.priority).toBeDefined();
@@ -576,7 +576,48 @@ describe('Request Interceptor Plugin', () => {
       await (sdk as any).interceptor.enable();
 
       expect(added()).toHaveLength(1);
-      expect(added()[0]?.condition.urlFilter).toBe('*.example.com');
+      expect(added()[0]?.condition.urlFilter).toBe('||example.com^');
+    });
+  });
+
+  describe('when rules overlap', () => {
+    const rule = (id: string, pattern: string, createdAt: number): AuthRule => ({
+      id,
+      pattern,
+      token: `token-${id}`,
+      scheme: 'Bearer',
+      enabled: true,
+      createdAt,
+      updatedAt: createdAt,
+    });
+
+    async function prioritiesFor(rules: AuthRule[]) {
+      (vi.mocked(chrome.storage.sync.get) as any).mockImplementation(async (key: string) =>
+        key === 'auth_rules' ? { auth_rules: rules } : {},
+      );
+      (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
+      vi.mocked(chrome.declarativeNetRequest.updateDynamicRules).mockClear();
+      await (sdk as any).interceptor.enable();
+      const added = vi.mocked(chrome.declarativeNetRequest.updateDynamicRules).mock.calls[0]?.[0]
+        ?.addRules;
+      return new Map(added?.map((r) => [r.condition.urlFilter, r.priority]));
+    }
+
+    it('gives a rule with a path priority over its site', async () => {
+      const p = await prioritiesFor([
+        rule('site', 'api.example.com', 1),
+        rule('path', 'api.example.com/v1/users', 2),
+      ]);
+      expect(p.get('||api.example.com/v1/users')).toBeGreaterThan(p.get('||api.example.com^') ?? 0);
+    });
+
+    it('never gives two rules the same priority, whatever order they are stored in', async () => {
+      const a = rule('a', 'one.example.com', 1);
+      const b = rule('b', 'two.example.com', 2);
+      const first = await prioritiesFor([a, b]);
+      const second = await prioritiesFor([b, a]);
+      expect(new Set(first.values()).size).toBe(2);
+      expect(second).toEqual(first);
     });
   });
 });
