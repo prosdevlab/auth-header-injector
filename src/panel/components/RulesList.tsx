@@ -1,7 +1,7 @@
-import { Button } from '@/components/ui/button';
-import type { AuthRule } from '@/shared/types';
 import { ChevronDown, ChevronRight, Play, Shield, ShieldOff } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import type { AuthRule } from '@/shared/types';
 import { RuleCard } from './RuleCard';
 
 interface RulesListProps {

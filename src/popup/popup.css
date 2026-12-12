@@ -1,5 +1,6 @@
 /* Popup-specific styles */
 body {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides the shared page background; the popup goes in v2 */
   background: transparent !important;
   margin: 0;
   padding: 0;

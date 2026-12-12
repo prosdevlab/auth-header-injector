@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,7 +19,6 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import type { AuthRule, AuthScheme } from '@/shared/types';
-import { useState } from 'react';
 
 interface RuleFormProps {
   open: boolean;

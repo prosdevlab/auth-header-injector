@@ -1,5 +1,5 @@
-import { domainMatchesRulePattern } from '@/background/utils/requestTracking';
 import { useEffect, useState } from 'react';
+import { domainMatchesRulePattern } from '@/background/utils/requestTracking';
 
 export interface DomainStats {
   count: number;

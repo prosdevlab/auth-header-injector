@@ -1,9 +1,9 @@
+import { Copy, MoreVertical, Pencil, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import type { AuthRule } from '@/shared/types';
-import { Copy, MoreVertical, Pencil, Trash2 } from 'lucide-react';
-import { useState } from 'react';
 
 interface RuleCardProps {
   rule: AuthRule;

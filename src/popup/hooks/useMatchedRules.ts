@@ -1,5 +1,5 @@
-import type { AuthRule } from '@/shared/types';
 import { useMemo } from 'react';
+import type { AuthRule } from '@/shared/types';
 
 /**
  * Simple pattern matcher - mirrors the logic from Pattern Matcher Plugin

@@ -1,7 +1,7 @@
+import { useState } from 'react';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import type { AuthRule } from '@/shared/types';
-import { useState } from 'react';
 import { ContextBar } from './components/ContextBar';
 import { RuleForm } from './components/RuleForm';
 import { RulesList } from './components/RulesList';
@@ -134,21 +134,19 @@ export function App() {
             <p className="text-sm text-muted-foreground">Loading...</p>
           </div>
         ) : (
-          <>
-            <RulesList
-              rules={rules}
-              matchedRules={activeDisplayRules}
-              isEnabled={isEnabled}
-              isRestricted={tab.isRestricted}
-              currentHostname={currentHostname}
-              getCountForRule={getCountForRule}
-              onAddRule={() => setIsFormOpen(true)}
-              onEditRule={(rule) => setEditingRule(rule)}
-              onDeleteRule={deleteRule}
-              onToggleRule={(id, enabled) => updateRule(id, { enabled })}
-              onCopyToken={handleCopyToken}
-            />
-          </>
+          <RulesList
+            rules={rules}
+            matchedRules={activeDisplayRules}
+            isEnabled={isEnabled}
+            isRestricted={tab.isRestricted}
+            currentHostname={currentHostname}
+            getCountForRule={getCountForRule}
+            onAddRule={() => setIsFormOpen(true)}
+            onEditRule={(rule) => setEditingRule(rule)}
+            onDeleteRule={deleteRule}
+            onToggleRule={(id, enabled) => updateRule(id, { enabled })}
+            onCopyToken={handleCopyToken}
+          />
         )}
       </div>
 

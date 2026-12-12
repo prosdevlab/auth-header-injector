@@ -1,5 +1,5 @@
-import type { AuthRule } from '@/shared/types';
 import { useCallback, useEffect, useState } from 'react';
+import type { AuthRule } from '@/shared/types';
 
 interface UseAuthRulesReturn {
   rules: AuthRule[];
