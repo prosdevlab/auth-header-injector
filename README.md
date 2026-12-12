@@ -20,9 +20,7 @@ A Chrome extension that automatically injects authentication headers into HTTP r
 
 ### From Chrome Web Store
 
-> 🚀 **Coming Soon** - Extension is currently in review for Chrome Web Store
-
-Once published, you'll be able to install directly from the Chrome Web Store.
+Install **Auth HI!** from the [Chrome Web Store](https://chromewebstore.google.com/detail/auth-hi/ddiooflfafaohgaanacpenialdamjckb) and click **Add to Chrome**. Chrome keeps it up to date.
 
 ### From Source
 
