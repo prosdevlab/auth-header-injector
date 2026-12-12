@@ -44,6 +44,22 @@ export function rulesSource(runtime: Runtime, events: StorageEvents): Source<Rul
   };
 }
 
+/**
+ * One item of local storage, read directly and followed as it changes: `read` turns the stored value,
+ * or undefined when there is none, into what the panel shows.
+ */
+export function storedSource<T>(
+  local: Pick<chrome.storage.StorageArea, 'get'>,
+  events: StorageEvents,
+  key: string,
+  read: (stored: unknown) => T,
+): Source<T> {
+  return {
+    load: async () => read((await local.get(key))[key]),
+    watch: (set) => watchKey(events, key, (value) => set(read(value))),
+  };
+}
+
 /** Whether Auth HI! is on. Never set is on. */
 export function enabledSource(runtime: Runtime, events: StorageEvents): Source<boolean> {
   return {

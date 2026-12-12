@@ -22,6 +22,8 @@ export type RuleChange =
   | { type: 'ADD_RULE'; data: RuleInput; tie?: TieAnswer }
   | { type: 'UPDATE_RULE'; data: RuleInput; tie?: TieAnswer }
   | { type: 'DELETE_RULE'; data: { id: string } }
+  /** Undo for a delete: the rule as it was stored, back at its place in the list. */
+  | { type: 'RESTORE_RULE'; data: { rule: Rule; index: number } }
   | { type: 'REORDER'; data: { ids: string[] } };
 
 type Changed = { rules: Rule[]; nextChromeId: number } | { error: string };
@@ -71,6 +73,17 @@ function apply(stored: Rule[], change: RuleChange, next: number, now: number): C
     }
     case 'DELETE_RULE':
       return { rules: stored.filter((rule) => rule.id !== change.data.id), nextChromeId: next };
+    case 'RESTORE_RULE': {
+      // Exactly as it was: its chromeId (never reused), creation date and tie order keep its precedence.
+      const { rule: was, index } = change.data;
+      if (stored.some((rule) => rule.id === was.id || rule.chromeId === was.chromeId)) {
+        return { error: MOVED };
+      }
+      const rule = toStored(was, was, was.updatedAt);
+      if ('error' in rule) return rule;
+      const at = Math.min(Math.max(index, 0), stored.length);
+      return { rules: [...stored.slice(0, at), rule, ...stored.slice(at)], nextChromeId: next };
+    }
     case 'REORDER': {
       const byId = new Map(stored.map((rule) => [rule.id, rule]));
       const { ids } = change.data;
@@ -116,7 +129,8 @@ function toStored(
     updatedAt: now,
   };
   if (rule.filter === undefined && rule.site === '') return { error: 'Enter a site.' };
-  const refused = checkFilter(urlFilterOf(rule));
+  // Only a rule that's on goes to Chrome: one Chrome refuses can still be turned off, and kept to fix.
+  const refused = rule.enabled ? checkFilter(urlFilterOf(rule)) : undefined;
   return refused ? { error: refused } : rule;
 }
 
@@ -145,8 +159,13 @@ export function regexRefusal(reason: string | undefined): string {
  * regex's size, which only Chrome can measure, so the worker asks it before saving.
  */
 function regexOf(change: RuleChange, rules: Rule[]): string | undefined {
-  if (change.type !== 'ADD_RULE' && change.type !== 'UPDATE_RULE') return undefined;
-  const rule = rules.find((r) => r.id === change.data.id);
+  const id =
+    change.type === 'ADD_RULE' || change.type === 'UPDATE_RULE'
+      ? change.data.id
+      : change.type === 'RESTORE_RULE'
+        ? change.data.rule.id
+        : undefined;
+  const rule = id === undefined ? undefined : rules.find((r) => r.id === id && r.enabled);
   const condition = rule && conditionOf(rule);
   return condition && 'regexFilter' in condition ? condition.regexFilter : undefined;
 }

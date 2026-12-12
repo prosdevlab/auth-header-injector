@@ -27,7 +27,8 @@ same checks CI runs.
 
 - `src/manifest.json`: the manifest. The side panel is the only interface it ships.
 - `src/background/`: the service worker. `index.ts` wires it up and answers the panel's messages
-  (`GET_RULES`; one change each, typed in `changes.ts`: `ADD_RULE`, `UPDATE_RULE`, `DELETE_RULE`, `REORDER`; `GET_ENABLED`,
+  (`GET_RULES`; one change each, typed in `changes.ts`: `ADD_RULE`, `UPDATE_RULE`, `DELETE_RULE`,
+  `RESTORE_RULE` (Undo: the rule exactly as it was, at its place), `REORDER`; `DISMISS_WHATS_NEW`; `GET_ENABLED`,
   `SET_ENABLED`, `GET_STATUS`; `GET_MATCHED` for "This page"). The modules take the Chrome APIs
   they use as arguments: `storage.ts` (storage and the copy from sync), `changes.ts` (one change applied to the
   stored rules), `rules.ts` (pure: Chrome rules, priorities, ties), `apply.ts` (rebuilds Chrome's rules) and `matched.ts` (the rules Chrome applied on a
@@ -48,8 +49,10 @@ same checks CI runs.
   (`src/background/storage.ts`). At startup the worker copies 0.1.x's `auth_rules` and `extension_enabled`
   from `chrome.storage.sync` once, sets `migrated_v2`, and never writes sync. The panel sends one change per
   message, a rule in v2's shape (`src/background/changes.ts`); the worker gives a new rule its `chromeId` and
-  dates, and refuses a rule Chrome would refuse before saving it. Nothing watches or counts requests: the
-  worker deletes 0.1.x's `request_stats` at startup.
+  dates, and refuses a rule Chrome would refuse before saving it; a rule that's off isn't checked, so one
+  Chrome refuses can always be turned off. A delete takes effect at once; Undo restores the rule. A
+  migration that copies rules stores their ids in `whats_new_v2`, for the panel's "What changed". Nothing
+  watches or counts requests: the worker deletes 0.1.x's `request_stats` at startup.
 - **The panel follows storage** through stores (`src/panel/stores/`): each loads on its first subscriber,
   listens to Chrome's events, and is read with `useSyncExternalStore`, so two windows stay in step.
 - **Basic** is built by the extension: `Basic ` and the base64 of `username:password`, from UTF-8

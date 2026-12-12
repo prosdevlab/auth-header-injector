@@ -18,6 +18,8 @@ interface UseAuthRulesReturn {
   deleteRule: (id: string) => Promise<void>;
   /** Deletes a rule from the sheet. Rejects with `SaveFailed`, as `saveRule` does. */
   removeRule: (id: string) => Promise<void>;
+  /** Undo for a delete: the rule back exactly as it was, at its place in the list. */
+  restoreRule: (rule: Rule, index: number) => Promise<void>;
 }
 
 /** Every rule, kept current from storage, and one change at a time to the worker. */
@@ -40,6 +42,7 @@ export function useAuthRules(): UseAuthRulesReturn {
     },
     deleteRule: (id) => sendRuleChange({ type: 'DELETE_RULE', data: { id } }),
     removeRule: (id) => failsAsSave(sendRuleChange({ type: 'DELETE_RULE', data: { id } })),
+    restoreRule: (rule, index) => sendRuleChange({ type: 'RESTORE_RULE', data: { rule, index } }),
   };
 }
 

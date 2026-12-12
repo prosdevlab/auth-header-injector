@@ -7,7 +7,7 @@ import { expect, rule, test } from './fixtures';
 /** Opens the sheet to add a rule, and fills the site and token. */
 async function addRule(panel: Page, site: string, token: string) {
   await panel
-    .getByRole('button', { name: /Add rule/ })
+    .getByRole('button', { name: /^Add (your first )?rule$/ })
     .first()
     .click();
   await panel.getByLabel('Site that receives the token').fill(site);
@@ -95,7 +95,7 @@ test('a failed save keeps everything typed, and Save works once Auth HI! answers
 test('the sheet works from the keyboard, and Esc leaves it open', async ({ extension }) => {
   const panel = await extension.openPanel();
   await panel
-    .getByRole('button', { name: /Add rule/ })
+    .getByRole('button', { name: /^Add (your first )?rule$/ })
     .first()
     .click();
   await expect(panel.getByLabel('Site that receives the token')).toBeFocused();

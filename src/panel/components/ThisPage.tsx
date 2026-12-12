@@ -27,10 +27,14 @@ export function ThisPage({ view, refreshing, onRefresh, onAddRule }: ThisPagePro
       className="mx-4 mt-3 mb-1 flex flex-col gap-2.5 rounded-lg bg-surface-container p-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 id="this-page" className="text-xs font-semibold text-on-surface-variant">
+        <h2 id="this-page" className="shrink-0 text-xs font-semibold text-on-surface-variant">
           This page
         </h2>
-        <span className="text-right font-mono text-xs text-on-surface-variant [overflow-wrap:anywhere]">
+        {/* One line: a long address, such as another extension's page, is cut short. */}
+        <span
+          title={place}
+          className="min-w-0 truncate text-right font-mono text-xs text-on-surface-variant"
+        >
           {place}
         </span>
       </div>

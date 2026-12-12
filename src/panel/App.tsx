@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { Snackbar } from '@/components/ui/snackbar';
 import type { Rule } from '@/shared/types';
+import { ChromeRefused, FirstRun, WhatChanged } from './components/Notices';
 import { PanelFooter } from './components/PanelFooter';
 import { PanelHeader } from './components/PanelHeader';
 import { RuleSheet } from './components/RuleSheet';
@@ -8,10 +10,23 @@ import { ThisPage } from './components/ThisPage';
 import { useAuthRules } from './hooks/useAuthRules';
 import { useCurrentTab } from './hooks/useCurrentTab';
 import { useExtensionEnabled } from './hooks/useExtensionEnabled';
-import { matchedStore } from './stores';
-import { useStore } from './stores/store';
+import {
+  applyErrorStore,
+  dismissWhatsNew,
+  matchedStore,
+  migratedStore,
+  whatsNewStore,
+} from './stores';
+import { useStore, valueOr } from './stores/store';
+import { changesOf, type Deleted, refusalOf, withDeleted } from './utils/recovery';
 import { hostnameOf } from './utils/tab';
 import { pageView } from './utils/thisPage';
+
+/** How long "Token copied" shows. It holds no action, so it may go on its own. */
+const NOTICE_MS = 4000;
+
+/** What the sheet is open for: adding (maybe as a copy of a rule), or editing a rule. */
+type Sheet = { id: string; copyOf?: Rule } | { id: string; rule: Rule } | null;
 
 export function App() {
   const {
@@ -21,23 +36,40 @@ export function App() {
     updateRule,
     deleteRule,
     removeRule,
+    restoreRule,
   } = useAuthRules();
   const { isEnabled, loading: enabledLoading, setEnabled } = useExtensionEnabled();
   const { tab, loading: tabLoading } = useCurrentTab();
   const page = useStore(matchedStore);
-  const [refreshing, setRefreshing] = useState(false);
+  const migrated = valueOr(useStore(migratedStore), true);
+  const changes = changesOf(valueOr(useStore(whatsNewStore), null), rules);
+  const refusal = refusalOf(valueOr(useStore(applyErrorStore), null), rules);
 
-  /** The id a new rule will have, while the sheet to add it is open. */
-  const [adding, setAdding] = useState<string | null>(null);
-  const [editingRule, setEditingRule] = useState<Rule | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  /** Rules deleted while the panel is open, kept so Undo can put them back. */
+  const [deleted, setDeleted] = useState<Deleted[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const loading = rulesLoading || enabledLoading || tabLoading;
   const currentHostname = hostnameOf(tab.url);
+  const tabHost = tab.isRestricted ? null : currentHostname;
+  const rows = withDeleted(rules, deleted);
   const view = pageView(
     isEnabled,
     page.status === 'ready' ? page.value : page.status === 'error' ? 'failed' : 'loading',
     rules,
   );
+
+  const add = (copyOf?: Rule) =>
+    setSheet({ id: crypto.randomUUID(), ...(copyOf ? { copyOf } : {}) });
+  const edit = (rule: Rule) => setSheet({ id: rule.id, rule });
+  const close = () => setSheet(null);
+
+  const announce = (message: string) => {
+    setNotice(message);
+    setTimeout(() => setNotice((now) => (now === message ? null : now)), NOTICE_MS);
+  };
 
   /** One call to Chrome per click: the click exempts it from Chrome's limit. */
   const refresh = async () => {
@@ -46,88 +78,130 @@ export function App() {
     setRefreshing(false);
   };
 
-  const handleCopyToken = async (token: string) => {
+  const copy = async (token: string) => {
     try {
       await navigator.clipboard.writeText(token);
-      // TODO: Show toast notification (Phase 2)
-    } catch (error) {
-      console.error('Failed to copy token:', error);
+      announce('Token copied');
+    } catch {
+      announce("Couldn't copy the token");
     }
   };
 
+  /** Deletes at once, so its header stops; the row stays as Deleted, with Undo, until the panel closes. */
+  const remove = (rule: Rule, send: (id: string) => Promise<void>) => async () => {
+    const index = rules.findIndex((r) => r.id === rule.id);
+    await send(rule.id);
+    setDeleted((before) => [...before, { rule, index }]);
+  };
+
+  const undo = async (rule: Rule) => {
+    const gone = deleted.find((d) => d.rule.id === rule.id);
+    if (!gone) return;
+    try {
+      await restoreRule(gone.rule, gone.index);
+      setDeleted((before) => before.filter((d) => d.rule.id !== rule.id));
+    } catch {
+      announce(`Couldn't bring back ${rule.label || 'the rule'}`);
+    }
+  };
+
+  const firstRun = !loading && rows.length === 0;
+
   return (
-    <div className="h-screen flex flex-col bg-background">
+    <div className="flex h-screen flex-col bg-background">
       <div className="sticky top-0 z-20">
         <PanelHeader
           on={isEnabled}
           enabledRules={rules.filter((rule) => rule.enabled).length}
           allRules={rules.length}
           disabled={loading}
+          refused={refusal !== null}
           onToggle={setEnabled}
         />
       </div>
 
-      {/* Scrollable Content */}
       <div className="flex flex-1 flex-col overflow-y-auto">
-        <ThisPage
-          view={view}
-          refreshing={refreshing}
-          onRefresh={() => void refresh()}
-          onAddRule={() => setAdding(crypto.randomUUID())}
-        />
-        {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <p className="text-sm text-muted-foreground">Loading...</p>
-          </div>
+        {firstRun ? (
+          <FirstRun syncing={!migrated} onAddRule={() => add()} />
         ) : (
-          <RulesList
-            rules={rules}
-            isEnabled={isEnabled}
-            isRestricted={tab.isRestricted}
-            currentHostname={currentHostname}
-            onAddRule={() => setAdding(crypto.randomUUID())}
-            onEditRule={(rule) => setEditingRule(rule)}
-            onDeleteRule={deleteRule}
-            onToggleRule={(id, enabled) => updateRule(id, { enabled })}
-            onCopyToken={handleCopyToken}
-          />
+          <>
+            {refusal && isEnabled ? (
+              <ChromeRefused
+                refusal={refusal}
+                onTurnOff={(rule) =>
+                  void updateRule(rule.id, { enabled: false }).catch(() =>
+                    announce(`Couldn't turn off ${rule.label || 'the rule'}`),
+                  )
+                }
+                onEdit={edit}
+              />
+            ) : null}
+            {changes ? (
+              <WhatChanged
+                changes={changes}
+                onReview={edit}
+                onDismiss={() => void dismissWhatsNew()}
+              />
+            ) : null}
+            <ThisPage
+              view={view}
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              onAddRule={() => add()}
+            />
+            {loading ? (
+              <div className="flex items-center justify-center py-12">
+                <p className="text-on-surface-variant">Loading…</p>
+              </div>
+            ) : (
+              <RulesList
+                rows={rows}
+                isEnabled={isEnabled}
+                refusedId={refusal?.rule?.id}
+                onAddRule={() => add()}
+                onEditRule={edit}
+                onDeleteRule={(rule) => void remove(rule, deleteRule)()}
+                onUndoDelete={(rule) => void undo(rule)}
+                onToggleRule={(id, enabled) =>
+                  void updateRule(id, { enabled }).catch((error: unknown) =>
+                    announce(String(error instanceof Error ? error.message : error)),
+                  )
+                }
+                onCopyToken={(token) => void copy(token)}
+                onDuplicateRule={(rule) => add(rule)}
+              />
+            )}
+            <PanelFooter />
+          </>
         )}
-        <PanelFooter />
       </div>
 
-      {adding ? (
+      {sheet ? (
         <RuleSheet
-          key={adding}
-          ruleId={adding}
+          key={sheet.id}
+          ruleId={sheet.id}
+          {...('rule' in sheet ? { rule: sheet.rule } : {})}
+          {...('copyOf' in sheet && sheet.copyOf ? { copyOf: sheet.copyOf } : {})}
           rules={rules}
-          tabHost={tab.isRestricted ? null : currentHostname}
+          tabHost={tabHost}
           onSave={async (rule, tie) => {
             await saveRule(rule, tie);
-            setAdding(null);
+            close();
           }}
-          onClose={() => setAdding(null)}
+          onCopy={(token) => void copy(token)}
+          {...('rule' in sheet
+            ? {
+                onDelete: async () => {
+                  await remove(sheet.rule, removeRule)();
+                  close();
+                },
+              }
+            : {})}
+          onClose={close}
         />
       ) : null}
 
-      {editingRule ? (
-        <RuleSheet
-          key={editingRule.id}
-          ruleId={editingRule.id}
-          rule={editingRule}
-          rules={rules}
-          tabHost={tab.isRestricted ? null : currentHostname}
-          onSave={async (rule, tie) => {
-            await saveRule(rule, tie);
-            setEditingRule(null);
-          }}
-          onCopy={handleCopyToken}
-          onDelete={async () => {
-            await removeRule(editingRule.id);
-            setEditingRule(null);
-          }}
-          onClose={() => setEditingRule(null)}
-        />
-      ) : null}
+      <Snackbar message={notice} />
     </div>
   );
 }

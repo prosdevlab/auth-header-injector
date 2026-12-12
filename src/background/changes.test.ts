@@ -117,6 +117,17 @@ describe('changeRules', () => {
     expect(changeRules([], add(rule), 1, 1)).toEqual({ error });
   });
 
+  it('lets a rule Chrome refuses be turned off and kept, and refuses turning it back on', () => {
+    const bad = storedRule('bad', 1, { site: 'café.com' });
+    const off = { ...input('bad', { site: 'café.com' }), enabled: false };
+    expect(rulesAfter([bad], { type: 'UPDATE_RULE', data: off })[0]?.enabled).toBe(false);
+    expect(
+      changeRules([bad], { type: 'UPDATE_RULE', data: { ...off, enabled: true } }, 2, 1),
+    ).toEqual({
+      error: expect.stringContaining('é'),
+    });
+  });
+
   it('deletes only the rule named, and deleting it again changes nothing', () => {
     const before = [storedRule('a', 1), storedRule('b', 2)];
     const del = { type: 'DELETE_RULE', data: { id: 'b' } } as const;
@@ -209,6 +220,37 @@ async function save(local: ReturnType<typeof fakeLocal>, ...changes: RuleChange[
 const stored = (local: ReturnType<typeof fakeLocal>) =>
   (local.data.rules_v2 as Rule[] | undefined) ?? [];
 
+describe('RESTORE_RULE', () => {
+  const gone = storedRule('b', 7, { order: 2, createdAt: 3, updatedAt: 4, exact: true });
+  const restore = (index: number) =>
+    ({ type: 'RESTORE_RULE', data: { rule: gone, index } }) as RuleChange;
+
+  it('puts a deleted rule back exactly as it was, at its place, keeping its precedence', () => {
+    const others = [storedRule('a', 5), storedRule('c', 9)];
+    expect(rulesAfter(others, restore(1), 10, 99)).toEqual([others[0], gone, others[1]]);
+  });
+
+  it('keeps the place within the list', () => {
+    expect(rulesAfter([storedRule('a', 5)], restore(9), 10).map((r) => r.id)).toEqual(['a', 'b']);
+  });
+
+  it('refuses to restore over a rule with its id or chromeId', () => {
+    expect(changeRules([storedRule('b', 1)], restore(0), 10, 1)).toEqual({
+      error: expect.any(String),
+    });
+    expect(changeRules([storedRule('x', 7)], restore(0), 10, 1)).toEqual({
+      error: expect.any(String),
+    });
+  });
+
+  it('counts toward the 300-rule limit like any rule turned on', () => {
+    const full = Array.from({ length: 300 }, (_, i) => storedRule(`r${i}`, i + 100));
+    expect(changeRules(full, restore(0), 1000, 1)).toEqual({
+      error: expect.stringContaining('300'),
+    });
+  });
+});
+
 describe('saveChange', () => {
   it('saves and returns every rule', async () => {
     const local = fakeLocal();
@@ -239,6 +281,17 @@ describe('saveChange', () => {
   it("words both of Chrome's reasons", () => {
     expect(regexRefusal('memoryLimitExceeded')).toContain('too long');
     expect(regexRefusal('syntaxError')).toBe("Chrome can't use this rule's address.");
+  });
+
+  it('asks Chrome nothing about a rule that is off: it never goes to Chrome', async () => {
+    const check = vi.fn(supported);
+    const off = {
+      ...input('a', { site: 'a.com', path: '/long' }),
+      exact: true as const,
+      enabled: false,
+    };
+    await saveChange(fakeLocal(), add(off), check, 7);
+    expect(check).not.toHaveBeenCalled();
   });
 
   it('asks Chrome nothing for a rule without a regex', async () => {
