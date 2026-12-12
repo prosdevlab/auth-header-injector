@@ -24,6 +24,8 @@ Install **Auth HI!** from the [Chrome Web Store](https://chromewebstore.google.c
 
 ### From Source
 
+You'll need Node.js 26 (the version in `.nvmrc`; `nvm use` picks it up) and pnpm.
+
 1. **Clone the repository**
    ```bash
    git clone https://github.com/prosdevlab/auth-header-injector.git
