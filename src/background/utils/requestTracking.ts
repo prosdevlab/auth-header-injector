@@ -175,7 +175,10 @@ export function domainMatchesRulePattern(domain: string, rulePattern: string): b
  * @param rules - Array of auth rules to check
  * @returns The matched rule or null
  */
-export function findMatchingRule(url: string, rules: AuthRule[]): AuthRule | null {
+export function findMatchingRule<R extends Pick<AuthRule, 'pattern'>>(
+  url: string,
+  rules: R[],
+): R | null {
   const hostname = extractHostname(url);
   if (!hostname) return null;
 

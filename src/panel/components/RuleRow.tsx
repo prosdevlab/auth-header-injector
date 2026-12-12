@@ -1,13 +1,14 @@
 import { useId, useState } from 'react';
+import { patternOf } from '@/background/rules';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/shared/lib/utils';
-import type { AuthRule } from '@/shared/types';
+import type { Rule } from '@/shared/types';
 import { tokenSummary } from '../utils/ruleText';
 
 interface RuleRowProps {
-  rule: AuthRule;
+  rule: Rule;
   onToggle: (enabled: boolean) => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -21,7 +22,8 @@ interface RuleRowProps {
 export function RuleRow({ rule, onToggle, onEdit, onDelete, onCopyToken }: RuleRowProps) {
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsId = useId();
-  const name = rule.label || rule.pattern;
+  const pattern = patternOf(rule);
+  const name = rule.label || pattern;
 
   return (
     <li className="rounded-lg">
@@ -35,7 +37,7 @@ export function RuleRow({ rule, onToggle, onEdit, onDelete, onCopyToken }: RuleR
         >
           <span className="truncate font-semibold">{name}</span>
           {rule.label ? (
-            <span className="break-words text-xs text-on-surface-variant">{rule.pattern}</span>
+            <span className="break-words text-xs text-on-surface-variant">{pattern}</span>
           ) : null}
           <span className="text-xs text-on-surface-variant">
             {tokenSummary(rule.scheme, rule.token)}

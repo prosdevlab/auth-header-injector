@@ -42,7 +42,18 @@
       },
       "style": {
         "useNodejsImportProtocol": "error",
-        "useTemplate": "error"
+        "useTemplate": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "react": {
+                "importNames": ["useEffect", "useLayoutEffect", "useInsertionEffect"],
+                "message": "Effects are banned: follow Chrome through a store and useSyncExternalStore (src/panel/stores), act in event handlers, reset with key, and use ref callbacks for the page."
+              }
+            }
+          }
+        }
       },
       "suspicious": {
         "noExplicitAny": "off",

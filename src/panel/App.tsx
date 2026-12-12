@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { AuthRule } from '@/shared/types';
+import { patternOf } from '@/background/rules';
+import type { Rule } from '@/shared/types';
 import { ContextBar } from './components/ContextBar';
 import { PanelFooter } from './components/PanelFooter';
 import { PanelHeader } from './components/PanelHeader';
@@ -9,79 +10,47 @@ import { useAuthRules } from './hooks/useAuthRules';
 import { useCurrentTab } from './hooks/useCurrentTab';
 import { useExtensionEnabled } from './hooks/useExtensionEnabled';
 import { useRequestStats } from './hooks/useRequestStats';
+import { type FormRule, fromFormRule, toFormRule } from './utils/formRule';
+import {
+  activeRuleIds,
+  countForPatterns,
+  domainsForPatterns,
+  lastSeenForPatterns,
+} from './utils/requestStats';
+import { hostnameOf, orgOf, patternOrgOf } from './utils/tab';
 
 export function App() {
   const { rules, loading: rulesLoading, addRule, updateRule, deleteRule } = useAuthRules();
   const { isEnabled, loading: enabledLoading, setEnabled } = useExtensionEnabled();
   const { tab, loading: tabLoading } = useCurrentTab();
-  const {
-    getActiveRuleIds,
-    getCountForRules,
-    getLastSeenForRules,
-    getDomainsForRules,
-    loading: statsLoading,
-  } = useRequestStats();
+  const { stats, loading: statsLoading } = useRequestStats();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingRule, setEditingRule] = useState<AuthRule | null>(null);
+  const [editingRule, setEditingRule] = useState<Rule | null>(null);
 
   const loading = rulesLoading || enabledLoading || tabLoading || statsLoading;
 
-  // Extract hostname from URL
-  const getHostname = (url: string | null) => {
-    if (!url) return null;
-    try {
-      return new URL(url).hostname;
-    } catch {
-      return url;
-    }
-  };
+  const currentHostname = hostnameOf(tab.url);
+  const currentOrg = orgOf(currentHostname);
 
-  const currentHostname = getHostname(tab.url);
+  // Rules for the current page's organisation: on app.lytics.com, rules like *.lytics.io
+  const relevantRules = currentOrg
+    ? rules.filter((rule) => patternOrgOf(patternOf(rule)) === currentOrg)
+    : [];
+  const relevantPatterns = relevantRules.map(patternOf);
 
-  // Extract organization name from hostname (e.g., "lytics" from "app.lytics.com")
-  const getOrgName = (hostname: string | null): string | null => {
-    if (!hostname) return null;
-    const parts = hostname.split('.');
-    if (parts.length === 1) return hostname; // localhost, etc.
-    return parts[parts.length - 2] || null; // e.g., "lytics" from "app.lytics.com"
-  };
+  // Active: relevant, enabled, and seen adding a header
+  const activeIds = activeRuleIds(stats);
+  const activeDisplayRules = relevantRules.filter((rule) => rule.enabled && activeIds.has(rule.id));
 
-  const currentOrg = getOrgName(currentHostname);
-
-  // Filter rules relevant to the current page's organization
-  // E.g., on "app.lytics.com", show stats for rules like "*.lytics.io"
-  const relevantRules = rules.filter((rule) => {
-    if (!currentOrg) return false;
-
-    // Extract org from rule pattern (e.g., "lytics" from "*.lytics.io")
-    const patternMatch = rule.pattern.match(/([^.]+)\.[^.]+$/);
-    const patternOrg = patternMatch?.[1] || null;
-    return patternOrg === currentOrg;
-  });
-
-  // Active = rules relevant to current page AND have intercepted requests AND are enabled
-  // Only enabled rules can intercept requests, so we filter out disabled ones
-  const activeRuleIds = getActiveRuleIds();
-  const activeDisplayRules = relevantRules.filter(
-    (rule) => rule.enabled && activeRuleIds.has(rule.id),
-  );
-
-  // Get request count and timestamp for relevant rules
-  const relevantPatterns = relevantRules.map((r) => r.pattern);
-  const pageRequestCount = getCountForRules(relevantPatterns);
-  const lastSeenTimestamp = getLastSeenForRules(relevantPatterns);
-  const domainStats = getDomainsForRules(relevantPatterns);
-
-  // Handlers
-  const handleAddRule = async (rule: Omit<AuthRule, 'id' | 'createdAt' | 'updatedAt'>) => {
-    await addRule(rule);
+  const handleAddRule = async (form: FormRule) => {
+    await addRule(fromFormRule(form));
     setIsFormOpen(false);
   };
 
-  const handleEditRule = async (rule: Omit<AuthRule, 'id' | 'createdAt' | 'updatedAt'>) => {
+  const handleEditRule = async (form: FormRule) => {
     if (editingRule) {
-      await updateRule(editingRule.id, rule);
+      await updateRule(editingRule.id, fromFormRule(form));
       setEditingRule(null);
     }
   };
@@ -110,11 +79,11 @@ export function App() {
         <ContextBar
           tab={tab}
           matchCount={relevantRules.length}
-          requestCount={pageRequestCount}
-          lastSeen={lastSeenTimestamp}
+          requestCount={countForPatterns(stats, relevantPatterns)}
+          lastSeen={lastSeenForPatterns(stats, relevantPatterns)}
           isEnabled={isEnabled}
           activeRulesCount={activeDisplayRules.length}
-          domains={domainStats}
+          domains={domainsForPatterns(stats, relevantPatterns)}
           loading={loading}
         />
       </div>
@@ -155,7 +124,7 @@ export function App() {
           open={!!editingRule}
           onOpenChange={(open) => !open && setEditingRule(null)}
           onSubmit={handleEditRule}
-          initialData={editingRule}
+          initialData={toFormRule(editingRule)}
           title="Edit Auth Rule"
         />
       )}

@@ -37,3 +37,13 @@ test('a path rule ends at a path boundary; a path ending in / stays open', async
   await extension.settle();
   expect(await extension.header(origin, '/administrator')).toBeNull();
 });
+
+test('a Basic rule sends the base64 of username:password, from UTF-8', async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  // RFC 7617's UTF-8 example.
+  await extension.add({ ...rule('basic', host, '123£'), scheme: 'Basic', username: 'test' });
+  await expect.poll(() => extension.header(`http://${host}`)).toBe('Basic dGVzdDoxMjPCow==');
+});

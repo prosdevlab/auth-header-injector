@@ -33,7 +33,8 @@ export const STORAGE_KEYS = {
  * A rule as v2 stores it, in chrome.storage.local.
  *
  * A rule names either a `site` (a host, optionally with a leading `*.`) and an optional `path`, or a raw
- * `filter`; a rule with a `filter` has an empty `site`. `chromeId` is given once, from a counter, and never
+ * `filter`; a rule with a `filter` has an empty `site`. A Basic rule's `token` is its password, sent with
+ * its `username`. `chromeId` is given once, from a counter, and never
  * reused.
  */
 export interface Rule {
@@ -47,6 +48,8 @@ export interface Rule {
   token: string;
   username?: string;
   enabled: boolean;
+  /** A person's answer to a tie: the higher order wins among rules of equal specificity. None is 0. */
+  order?: number;
   createdAt: number;
   updatedAt: number;
 }

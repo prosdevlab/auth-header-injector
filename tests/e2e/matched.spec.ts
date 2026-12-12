@@ -14,7 +14,7 @@ test('after a request a rule matched, GET_MATCHED for that tab returns the rule'
     success: true,
     data: {
       status: 'ok',
-      matches: [{ rule: { id: 'site', pattern: host }, at: expect.any(Number) }],
+      matches: [{ rule: { id: 'site', site: host }, at: expect.any(Number) }],
     },
   });
 

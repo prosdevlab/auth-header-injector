@@ -2,7 +2,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import type { DomainStats } from '../hooks/useRequestStats';
+import type { DomainStats } from '../utils/requestStats';
 
 interface ActivityStatusProps {
   requestCount: number;

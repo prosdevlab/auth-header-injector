@@ -5,10 +5,11 @@
  * chrome.storage.sync. apply.ts rebuilds Chrome's rules from them, one change at a time.
  */
 
-import { type AuthRule, type Rule, STORAGE_KEYS, STORAGE_KEYS_V2 } from '@/shared/types';
+import { type Rule, STORAGE_KEYS, STORAGE_KEYS_V2 } from '@/shared/types';
 import { createApply, type RebuildResult } from './apply';
+import { type RuleChange, saveChange } from './changes';
 import { matchedOn } from './matched';
-import { type PanelChange, savePanelChange, toPanelRule } from './panelShape';
+import { patternOf } from './rules';
 import { getEnabled, getRules, migrate, setEnabled } from './storage';
 import { keepTileInStep } from './toolbar';
 import {
@@ -32,8 +33,19 @@ console.log('[Auth Header Injector] Initializing...');
  * 3. Debounce duplicate requests (avoid redundant processing)
  */
 
-// Cache rules in memory to avoid repeated storage reads
-let cachedRules: AuthRule[] = [];
+/** Each rule's id and pattern, for the request stats, kept in memory to avoid storage reads. */
+interface Tracked {
+  id: string;
+  pattern: string;
+  enabled: boolean;
+}
+let cachedRules: Tracked[] = [];
+
+const toTracked = (rule: Rule): Tracked => ({
+  id: rule.id,
+  pattern: patternOf(rule),
+  enabled: rule.enabled,
+});
 
 // Pending stats to batch write
 let pendingStats: RequestStatsMap | null = null;
@@ -96,7 +108,7 @@ async function migrateAndApply(): Promise<void> {
  */
 const start = once(async () => {
   await migrateAndApply();
-  cachedRules = (await getRules(local)).map(toPanelRule);
+  cachedRules = (await getRules(local)).map(toTracked);
 });
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -118,7 +130,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const v2Rules = area === 'local' ? changes[STORAGE_KEYS_V2.RULES] : undefined;
   if (v2Rules) {
     const rules = (v2Rules.newValue as Rule[] | undefined) ?? [];
-    cachedRules = rules.map(toPanelRule);
+    cachedRules = rules.map(toTracked);
     console.log('[Request Tracker] Rule cache updated:', cachedRules.length, 'rules');
   }
 });
@@ -222,16 +234,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             return getRules(local);
           },
         );
-        sendResponse({
-          success: true,
-          data:
-            result.status === 'ok'
-              ? {
-                  ...result,
-                  matches: result.matches.map((m) => ({ ...m, rule: toPanelRule(m.rule) })),
-                }
-              : result,
-        });
+        sendResponse({ success: true, data: result });
         return;
       }
 
@@ -240,7 +243,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       switch (message.type) {
         case 'GET_RULES': {
           const rules = await getRules(local);
-          sendResponse({ success: true, data: rules.map(toPanelRule) });
+          sendResponse({ success: true, data: rules });
           break;
         }
 
@@ -249,7 +252,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case 'UPDATE_RULE':
         case 'DELETE_RULE':
         case 'REORDER': {
-          const saved = await serial(() => savePanelChange(local, message as PanelChange));
+          const saved = await serial(() => saveChange(local, message as RuleChange));
           if (!saved.saved) {
             sendResponse({ success: false, error: saved.reason }); // nothing changed
             break;

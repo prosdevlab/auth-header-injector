@@ -1,5 +1,5 @@
 import type { CurrentTab } from '../hooks/useCurrentTab';
-import type { DomainStats } from '../hooks/useRequestStats';
+import type { DomainStats } from '../utils/requestStats';
 import { ActivityStatus } from './ActivityStatus';
 import { MultipleRulesWarning } from './MultipleRulesWarning';
 import { PageInfo } from './PageInfo';

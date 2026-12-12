@@ -27,13 +27,15 @@ same checks CI runs.
 
 - `src/manifest.json`: the manifest. The side panel is the only interface it ships.
 - `src/background/`: the service worker. `index.ts` wires it up and answers the panel's messages
-  (`GET_RULES`; one change each: `ADD_RULE`, `UPDATE_RULE`, `DELETE_RULE`, `REORDER`; `GET_ENABLED`,
+  (`GET_RULES`; one change each, typed in `changes.ts`: `ADD_RULE`, `UPDATE_RULE`, `DELETE_RULE`, `REORDER`; `GET_ENABLED`,
   `SET_ENABLED`, `GET_STATUS`; `GET_MATCHED` for "This page"). The modules take the Chrome APIs
-  they use as arguments: `storage.ts` (storage and the copy from sync), `rules.ts` (pure: Chrome rules,
-  priorities, ties), `apply.ts` (rebuilds Chrome's rules) and `matched.ts` (the rules Chrome applied on a
+  they use as arguments: `storage.ts` (storage and the copy from sync), `changes.ts` (one change applied to the
+  stored rules), `rules.ts` (pure: Chrome rules, priorities, ties), `apply.ts` (rebuilds Chrome's rules) and `matched.ts` (the rules Chrome applied on a
   tab, from `getMatchedRules`: one call per message, since only a gesture's first call escapes Chrome's
-  quota). `utils/` holds pure functions.
-- `src/panel/`: the side panel (React). This is the UI users see.
+  quota). `utils/` holds pure functions; `utils/filters.ts` checks a filter and matches it to an address as
+  Chrome does, held to Chrome by `tests/e2e/filters.spec.ts`.
+- `src/panel/`: the side panel (React). This is the UI users see. `stores/` holds what it follows from Chrome,
+  `utils/` its pure functions.
 - `src/components/ui/`: shadcn components and `<Icon>`. `src/shared/`: types and styles; `styles/tokens.css` holds
   every colour.
 - `tests/setup.ts`: the Chrome API mocks for unit tests. `tests/e2e/`: the end-to-end tests.
@@ -42,9 +44,13 @@ same checks CI runs.
 
 - **Rules** live in `chrome.storage.local` as one `rules_v2` item; the on/off switch is `enabled_v2`
   (`src/background/storage.ts`). At startup the worker copies 0.1.x's `auth_rules` and `extension_enabled`
-  from `chrome.storage.sync` once, sets `migrated_v2`, and never writes sync. Today's panel still shows and
-  sends rules in the old shape, one change per message, converted in `src/background/panelShape.ts`. Request stats live in
-  `chrome.storage.local`.
+  from `chrome.storage.sync` once, sets `migrated_v2`, and never writes sync. The panel sends one change per
+  message, a rule in v2's shape (`src/background/changes.ts`); the worker gives a new rule its `chromeId` and
+  dates, and refuses a rule Chrome would refuse before saving it. Request stats live in `chrome.storage.local`.
+- **The panel follows storage** through stores (`src/panel/stores/`): each loads on its first subscriber,
+  listens to Chrome's events, and is read with `useSyncExternalStore`, so two windows stay in step.
+- **Basic** is built by the extension: `Basic ` and the base64 of `username:password`, from UTF-8
+  (`headerValue` in `rules.ts`). A Basic rule's `token` is its password.
 - **Headers** are added by `declarativeNetRequest` dynamic rules, one per enabled rule, on `xmlhttprequest` and
   `other` requests, each with its rule's `chromeId`. `rebuild()` in `apply.ts` reads the switch first: when it's
   off, it applies nothing, whatever called it. Rebuilds run one at a time, after the change that caused them,
@@ -57,7 +63,8 @@ same checks CI runs.
   `/admin/users` but not `/administrator`. A path ending in `/` or `*` stays open. A raw filter is anchored
   as 0.1.3 did, and otherwise kept as typed.
 - **Priorities** are unique: rules are sorted by `calculateSpecificity` (host parts and path segments), then by
-  pattern length, then by age, and each gets its own priority.
+  `order` (a person's answer to a tie, stored as one above the loser's), then by pattern length, then by age,
+  and each gets its own priority.
 
 ## Rules
 
@@ -74,8 +81,13 @@ same checks CI runs.
   - **Controls** take the `state-layer` class for hover and press; the focus ring is global. Corners are 4,
     8, 12 px or full.
   - **A new icon** is added to `src/components/ui/icon-paths.ts` from Material Symbols (Rounded, weight 400).
-- **State:** React hooks; no state library.
-- **Code:** TypeScript strict. Prefer pure functions in `utils/`, so they can be unit tested.
+- **State:** React hooks; no state library. **No effects:** `useEffect`, `useLayoutEffect` and
+  `useInsertionEffect` are refused by Biome and by a unit test. Follow Chrome through a store and
+  `useSyncExternalStore`, act in event handlers, reset a form with `key`, compute what can be computed while
+  rendering, and reach the page with ref callbacks.
+- **Code:** TypeScript strict, written functionally: pure functions in `utils/` that take data and return
+  data, without mutating it, so they can be unit tested; Chrome APIs are passed in as arguments, and kept at
+  the edges.
 - **Ask before git actions:** commits, pushes, branches and pull requests.
 
 ## Testing
@@ -106,6 +118,6 @@ body lines at most 100 characters.
 
 - No new permissions (`src/manifest.json`).
 - Tests added: unit tests for logic, an end-to-end test only for what needs a real Chrome.
-- Pure functions extracted where logic can be tested without Chrome.
+- Pure functions extracted where logic can be tested without Chrome; no React effects.
 - shadcn components, `<Icon>` and the colour roles in the UI.
 - Lint, type-check, unit and end-to-end tests pass.

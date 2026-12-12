@@ -60,7 +60,7 @@ describe('fromV1', () => {
 
   it('sends the same header value for every scheme, a rule with no scheme staying Bearer', () => {
     const { scheme: _none, ...noScheme } = v1('1', 'a.com'); // as v1 stored rules saved before schemes
-    const header = (rule: Rule) => headerValue(rule.scheme, rule.token);
+    const header = (rule: Rule) => headerValue(rule);
     expect(header(fromV1(noScheme, 1))).toBe('Bearer token-1');
     expect(fromV1(noScheme, 1).scheme).toBe('Bearer');
     expect(header(fromV1(v1('2', 'a.com', { scheme: 'Bearer' }), 1))).toBe('Bearer token-2');
@@ -71,7 +71,7 @@ describe('fromV1', () => {
   it('moves a Basic rule to "As is" with the same header, byte for byte', () => {
     const rule = fromV1(v1('b', 'a.com', { scheme: 'Basic', token: 'dXNlcjpwYXNz' }), 1);
     expect(rule.scheme).toBe('Raw');
-    expect(headerValue(rule.scheme, rule.token)).toBe('Basic dXNlcjpwYXNz');
+    expect(headerValue(rule)).toBe('Basic dXNlcjpwYXNz');
   });
 
   it('keeps the id, label, token, state and dates, and takes the chromeId given', () => {

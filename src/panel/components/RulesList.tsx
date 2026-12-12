@@ -1,15 +1,15 @@
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import type { AuthRule } from '@/shared/types';
+import type { Rule } from '@/shared/types';
 import { RuleRow } from './RuleRow';
 
 interface RulesListProps {
-  rules: AuthRule[];
+  rules: Rule[];
   isEnabled: boolean;
   isRestricted: boolean;
   currentHostname: string | null;
   onAddRule: () => void;
-  onEditRule: (rule: AuthRule) => void;
+  onEditRule: (rule: Rule) => void;
   onDeleteRule: (id: string) => void;
   onToggleRule: (id: string, enabled: boolean) => void;
   onCopyToken: (token: string) => void;

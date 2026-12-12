@@ -50,12 +50,24 @@ describe('toChromeRules', () => {
   it.each([
     ['Bearer', 'Bearer abc123'],
     ['Raw', 'abc123'],
-    ['Basic', 'Basic abc123'],
   ] as const)('sends a %s rule as %j', (scheme, value) => {
-    expect(headerValue(scheme, 'abc123')).toBe(value);
+    expect(headerValue({ scheme, token: 'abc123' })).toBe(value);
     const [built] = toChromeRules([{ ...rule('1', 'a.com'), scheme, token: 'abc123' }]);
     expect(built?.action.requestHeaders?.[0]?.value).toBe(value);
   });
+
+  it.each([
+    ['Aladdin', 'open sesame', 'Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=='], // RFC 7617's example
+    ['test', '123£', 'Basic dGVzdDoxMjPCow=='], // RFC 7617's UTF-8 example
+    ['key-only', '', 'Basic a2V5LW9ubHk6'],
+  ])(
+    'sends a Basic rule for %j as the base64 of username:password, from UTF-8',
+    (username, token, value) => {
+      expect(headerValue({ scheme: 'Basic', username, token })).toBe(value);
+      const [built] = toChromeRules([{ ...rule('1', 'a.com'), scheme: 'Basic', username, token }]);
+      expect(built?.action.requestHeaders?.[0]?.value).toBe(value);
+    },
+  );
 
   // was: should filter out disabled rules
   it('leaves out disabled rules', () => {
@@ -151,6 +163,28 @@ describe('findTies', () => {
     // Both match api.example.com/v1/...; both score 30; the longer pattern wins today.
     const rules = [rule('path', 'example.com/v1'), rule('host', 'api.example.com')];
     expect(ids(rules)).toEqual([['path', 'host', 'host']]);
+  });
+
+  it("lets a tie's answer decide: the higher order wins, over age and over pattern length", () => {
+    const same = [
+      rule('new', 'a.com/v1', { createdAt: 2 }),
+      { ...rule('old', 'a.com/v1', { createdAt: 1 }), order: 0 },
+    ];
+    same[0] = { ...(same[0] as Rule), order: 1 };
+    expect(ids(same)).toEqual([['new', 'old', 'new']]);
+    const overlapping = [
+      { ...rule('path', 'example.com/v1'), order: 1 },
+      rule('host', 'api.example.com'),
+    ];
+    expect(ids(overlapping)).toEqual([['path', 'host', 'path']]);
+    // Chrome gets the same answer: the winner has the higher priority.
+    const [first] = toChromeRules(overlapping);
+    expect(first?.id).toBe(overlapping[0]?.chromeId);
+  });
+
+  it('never lets order outrank specificity', () => {
+    const rules = [{ ...rule('broad', 'a.com'), order: 5 }, rule('narrow', 'a.com/v1')];
+    expect(toChromeRules(rules)[0]?.id).toBe(rules[1]?.chromeId);
   });
 
   it.each([

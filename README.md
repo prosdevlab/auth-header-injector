@@ -168,14 +168,18 @@ src/
 ├── background/          # Service worker
 │   ├── index.ts        # Wires the modules: startup, messages, the action click
 │   ├── storage.ts      # Rules and the switch in local storage; the copy from sync
+│   ├── changes.ts      # One change from the panel, applied to the stored rules
 │   ├── rules.ts        # Stored rules to Chrome rules: filters, priorities, ties
 │   ├── apply.ts        # Rebuilds Chrome's rules, one change at a time
 │   ├── matched.ts      # The rules Chrome applied on a tab ("This page")
 │   └── utils/
+│       ├── filters.ts            # Chrome's filter syntax: accepted? matches an address?
 │       └── requestTracking.ts     # Pure functions for tracking
 ├── panel/              # Side panel UI
 │   ├── components/     # React components
 │   ├── hooks/          # Custom React hooks
+│   ├── stores/         # What the panel follows from Chrome, for useSyncExternalStore
+│   ├── utils/          # Pure functions
 │   └── App.tsx         # Main app
 └── shared/             # Shared types & utilities
 ```
