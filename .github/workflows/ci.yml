@@ -41,3 +41,10 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # The built extension in a real Chromium: turning it off keeps it off, across a restart and a rule save.
+      - name: Install Playwright's Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: End-to-end test
+        run: pnpm test:e2e
+
