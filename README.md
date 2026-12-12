@@ -170,6 +170,7 @@ src/
 │   ├── storage.ts      # Rules and the switch in local storage; the copy from sync
 │   ├── rules.ts        # Stored rules to Chrome rules: filters, priorities, ties
 │   ├── apply.ts        # Rebuilds Chrome's rules, one change at a time
+│   ├── matched.ts      # The rules Chrome applied on a tab ("This page")
 │   └── utils/
 │       └── requestTracking.ts     # Pure functions for tracking
 ├── panel/              # Side panel UI

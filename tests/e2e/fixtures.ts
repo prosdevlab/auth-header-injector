@@ -27,7 +27,8 @@ type Message =
   | { type: 'DELETE_RULE'; data: { id: string } }
   | { type: 'SET_ENABLED'; data: boolean }
   | { type: 'GET_ENABLED' }
-  | { type: 'GET_RULES' };
+  | { type: 'GET_RULES' }
+  | { type: 'GET_MATCHED'; data: { tabId: number } };
 
 type Area = 'local' | 'sync';
 
@@ -38,6 +39,11 @@ export interface Extension {
   add(...rules: AuthRule[]): Promise<{ success: boolean; data?: unknown; error?: string }>;
   /** The Authorization header a fetch to `path` carries, from a page on `origin`. */
   header(origin: string, path?: string): Promise<string | null>;
+  /**
+   * Opens a tab on `origin`, fetches `path` there, then asks the worker with GET_MATCHED which rules
+   * Chrome applied on that tab, while it is still open.
+   */
+  matched(origin: string, path?: string): Promise<{ success: boolean; data?: unknown }>;
   /** Quits the browser and starts it again on the same profile: the extension's startup code runs again. */
   restart(): Promise<void>;
   /** Waits for the extension to apply a change, before checking that something did not happen. */
@@ -151,6 +157,19 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
         );
         await page.close();
         return header;
+      },
+      async matched(origin, path = '/echo') {
+        const page = await context.newPage();
+        await page.goto(`${origin}/`);
+        await page.evaluate(async (p) => (await fetch(p)).text(), path);
+        const reply = await inPanel((panel) =>
+          panel.evaluate(async (url) => {
+            const [tab] = await chrome.tabs.query({ url: `${url}/*` });
+            return chrome.runtime.sendMessage({ type: 'GET_MATCHED', data: { tabId: tab?.id } });
+          }, origin),
+        );
+        await page.close();
+        return reply;
       },
       async restart() {
         await close();

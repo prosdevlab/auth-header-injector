@@ -8,7 +8,14 @@
     "48": "icon-48.png",
     "128": "icon-128.png"
   },
-  "permissions": ["declarativeNetRequest", "storage", "tabs", "sidePanel", "webRequest"],
+  "permissions": [
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback",
+    "storage",
+    "tabs",
+    "sidePanel",
+    "webRequest"
+  ],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "src/background/index.ts",
