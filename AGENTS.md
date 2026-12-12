@@ -1,0 +1,93 @@
+# AGENTS.md
+
+Instructions for coding agents (Claude Code, Codex, Cursor and others) and for people working in this repository.
+`CLAUDE.md` imports this file, so it is the single source.
+
+Auth HI! is a Chrome extension (Manifest V3) that adds an `Authorization` header to the requests you choose, by URL
+pattern. The README is for users; this file is for changing the code.
+
+## Commands
+
+```bash
+pnpm install                 # Node 26 (.nvmrc; `nvm use`), pnpm from packageManager
+pnpm dev                     # watch build
+pnpm build                   # tsc, then Vite into dist/ (load dist/ unpacked in chrome://extensions)
+pnpm lint                    # Biome
+pnpm type-check              # the extension, then the end-to-end specs
+pnpm test                    # Vitest unit tests
+pnpm test:e2e                # Playwright Test on the built extension (run pnpm build first)
+pnpm exec playwright install chromium   # once per machine, for test:e2e
+pnpm package                 # zips dist/ for the Chrome Web Store
+```
+
+Before calling work done, run `pnpm lint`, `pnpm type-check`, `pnpm test`, `pnpm build` and `pnpm test:e2e`, the
+same checks CI runs.
+
+## Structure
+
+- `src/manifest.json`: the manifest. The side panel is the only interface it ships.
+- `src/background/`: the service worker. `index.ts` wires it up and answers the panel's messages
+  (`GET_RULES`, `SET_RULES`, `GET_ENABLED`, `SET_ENABLED`, `GET_STATUS`). `plugins/` holds the storage and
+  request interceptor plugins, built on sdk-kit (`@lytics/sdk-kit`), which is archived: don't build new work on
+  it. `utils/` holds pure functions.
+- `src/panel/`: the side panel (React). This is the UI users see.
+- `src/popup/` and `src/options/`: built by nothing in the manifest, so users never see them. Don't add work
+  there.
+- `src/components/ui/`: shadcn components. `src/shared/`: types and styles.
+- `tests/setup.ts`: the Chrome API mocks for unit tests. `tests/e2e/`: the end-to-end tests.
+
+## How the extension works
+
+- **Rules** live in `chrome.storage.sync` as one `auth_rules` item; the on/off switch is `extension_enabled`.
+  Request stats live in `chrome.storage.local`.
+- **Headers** are added by `declarativeNetRequest` dynamic rules, one per enabled rule, on `xmlhttprequest` and
+  `other` requests. `enable()` in the request interceptor reads the switch first: when it's off, it applies
+  nothing, whatever called it.
+- **Patterns** are stored as typed, and anchored when the Chrome rule is built (`toUrlFilter` in
+  `src/background/utils/requestTracking.ts`): a pattern that starts with a host becomes `||host^` or
+  `||host/path`, so it never matches an address that only mentions that host.
+- **Priorities** are unique: rules are sorted by `calculateSpecificity` (host parts and path segments), then by
+  pattern length, then by age, and each gets its own priority.
+
+## Rules
+
+- **Permissions:** a change must not add a permission or host permission. A new one needs Chrome Web Store review,
+  and a new install warning disables the extension for current users until they accept it. Check
+  `src/manifest.json`, and discuss before adding one.
+- **A token goes only to the sites its rule names,** as a header, and nothing collects usage data. Don't add
+  analytics, remote logging or any request the user didn't configure.
+- **UI:** shadcn components, Tailwind classes, Lucide icons (no emoji). Extract stateless components.
+- **State:** React hooks; no state library.
+- **Code:** TypeScript strict. Prefer pure functions in `utils/`, so they can be unit tested.
+- **Ask before git actions:** commits, pushes, branches and pull requests.
+
+## Testing
+
+- **Unit tests (Vitest):** colocated as `*.test.ts`, with Chrome mocked in `tests/setup.ts`. They test our logic:
+  which filter and priority a rule gets, what a message handler does.
+- **End-to-end tests (Playwright Test):** `tests/e2e/*.spec.ts`, using the fixture in `tests/e2e/fixtures.ts`,
+  which loads the built extension into Chromium. Use them only for what needs a real Chrome: how Chrome matches a
+  rule, a service worker restart, the built package. A check that expects no header waits with `settle()` first;
+  one that expects a header polls with `expect.poll`.
+- `AUTH_HI_EXTENSION=<folder> pnpm test:e2e` runs the end-to-end tests on another build, such as an unpacked
+  release zip.
+- A bug fix comes with a test that fails without the fix.
+
+## Releasing
+
+`RELEASING.md` has the steps. The version is set by hand in both `package.json` and `src/manifest.json`, in its own
+`chore: release X.Y.Z` commit. Check that `main` has the new version before pushing the tag.
+
+## Toolchain
+
+Node 26, pnpm 10.14, TypeScript 7, Vite 8 with `vite-plugin-web-extension`, React 19, Tailwind 3, Biome 2 (it skips
+Markdown and YAML), Vitest 5, Playwright Test. Commit messages follow Conventional Commits, checked by commitlint:
+body lines at most 100 characters.
+
+## Review checklist
+
+- No new permissions (`src/manifest.json`).
+- Tests added: unit tests for logic, an end-to-end test only for what needs a real Chrome.
+- Pure functions extracted where logic can be tested without Chrome.
+- shadcn components and Lucide icons in the UI.
+- Lint, type-check, unit and end-to-end tests pass.
