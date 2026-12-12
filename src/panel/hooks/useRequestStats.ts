@@ -21,7 +21,9 @@ export function useRequestStats() {
   useEffect(() => {
     const loadStats = async () => {
       try {
-        const result = await chrome.storage.local.get('request_stats');
+        const result = await chrome.storage.local.get<{ request_stats?: RequestStats }>(
+          'request_stats',
+        );
         setStats(result.request_stats || {});
       } catch (error) {
         console.error('[useRequestStats] Failed to load stats:', error);
@@ -39,7 +41,7 @@ export function useRequestStats() {
       areaName: string,
     ) => {
       if (areaName === 'local' && changes.request_stats) {
-        setStats(changes.request_stats.newValue || {});
+        setStats((changes.request_stats.newValue as RequestStats | undefined) || {});
       }
     };
 

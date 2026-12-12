@@ -96,7 +96,7 @@ const recentRequests = new Set<string>();
  */
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && changes.auth_rules) {
-    cachedRules = changes.auth_rules.newValue || [];
+    cachedRules = (changes.auth_rules.newValue as AuthRule[] | undefined) || [];
     console.log('[Request Tracker] Rule cache updated:', cachedRules.length, 'rules');
   }
 });
@@ -127,7 +127,8 @@ function scheduleBatchWrite(stats: RequestStatsMap) {
  * Track matched requests (optimized with caching and batching)
  */
 chrome.webRequest.onBeforeRequest.addListener(
-  (details) => {
+  // Only observes: returning nothing leaves the request as it is.
+  (details): undefined => {
     // Debounce: ignore duplicate requests within 1 second
     if (recentRequests.has(details.url)) return;
     recentRequests.add(details.url);
@@ -152,7 +153,9 @@ chrome.webRequest.onBeforeRequest.addListener(
         if (pendingStats) {
           currentStats = pendingStats; // Use pending changes
         } else {
-          const result = await chrome.storage.local.get('request_stats');
+          const result = await chrome.storage.local.get<{ request_stats?: RequestStatsMap }>(
+            'request_stats',
+          );
           currentStats = result.request_stats || {};
         }
 
