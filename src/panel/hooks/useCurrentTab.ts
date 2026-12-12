@@ -56,7 +56,7 @@ export function useCurrentTab() {
     };
 
     // Listen for tab updates (URL changes in current tab)
-    const handleTabUpdated = (_tabId: number, changeInfo: chrome.tabs.TabChangeInfo) => {
+    const handleTabUpdated = (_tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) => {
       if (changeInfo.url || changeInfo.status === 'complete') {
         updateCurrentTab();
       }
