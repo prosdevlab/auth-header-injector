@@ -16,6 +16,14 @@ updates:
     # Until v2: it replaces the sdk-kit plugins with plain modules, and this rule comes out with sdk-kit.
     ignore:
       - dependency-name: "@lytics/sdk-kit"
+      # Until v2: its redesign takes these majors (Tailwind 4, Material Symbols in place of lucide, the
+      # rebuilt forms). Minor and patch updates still come through. These rules come out with v2.
+      - dependency-name: tailwindcss
+        update-types: ["version-update:semver-major"]
+      - dependency-name: lucide-react
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@hookform/resolvers"
+        update-types: ["version-update:semver-major"]
 
   # Keeps the workflows' pinned action SHAs current.
   - package-ecosystem: github-actions
