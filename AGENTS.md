@@ -34,7 +34,8 @@ same checks CI runs.
   tab, from `getMatchedRules`: one call per message, since only a gesture's first call escapes Chrome's
   quota). `utils/` holds pure functions.
 - `src/panel/`: the side panel (React). This is the UI users see.
-- `src/components/ui/`: shadcn components. `src/shared/`: types and styles.
+- `src/components/ui/`: shadcn components and `<Icon>`. `src/shared/`: types and styles; `styles/tokens.css` holds
+  every colour.
 - `tests/setup.ts`: the Chrome API mocks for unit tests. `tests/e2e/`: the end-to-end tests.
 
 ## How the extension works
@@ -65,7 +66,14 @@ same checks CI runs.
   `src/manifest.json`, and discuss before adding one.
 - **A token goes only to the sites its rule names,** as a header, and nothing collects usage data. Don't add
   analytics, remote logging or any request the user didn't configure.
-- **UI:** shadcn components, Tailwind classes, Lucide icons (no emoji). Extract stateless components.
+- **UI:** shadcn components, Tailwind classes, Material Symbols through `<Icon name>` (no emoji). Extract
+  stateless components.
+  - **Colour** comes only from the Material 3 roles in `src/shared/styles/tokens.css` (`bg-surface-container`,
+    `text-on-surface-variant`, or shadcn's names mapped onto them). No hex values or Tailwind palette colours
+    elsewhere: a unit test fails on them. Light and dark follow Chrome.
+  - **Controls** take the `state-layer` class for hover and press; the focus ring is global. Corners are 4,
+    8, 12 px or full.
+  - **A new icon** is added to `src/components/ui/icon-paths.ts` from Material Symbols (Rounded, weight 400).
 - **State:** React hooks; no state library.
 - **Code:** TypeScript strict. Prefer pure functions in `utils/`, so they can be unit tested.
 - **Ask before git actions:** commits, pushes, branches and pull requests.
@@ -98,5 +106,5 @@ body lines at most 100 characters.
 - No new permissions (`src/manifest.json`).
 - Tests added: unit tests for logic, an end-to-end test only for what needs a real Chrome.
 - Pure functions extracted where logic can be tested without Chrome.
-- shadcn components and Lucide icons in the UI.
+- shadcn components, `<Icon>` and the colour roles in the UI.
 - Lint, type-check, unit and end-to-end tests pass.

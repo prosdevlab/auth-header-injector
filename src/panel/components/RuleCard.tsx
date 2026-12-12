@@ -1,7 +1,7 @@
-import { Copy, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Icon } from '@/components/ui/icon';
 import { Switch } from '@/components/ui/switch';
 import type { AuthRule } from '@/shared/types';
 
@@ -83,7 +83,7 @@ export function RuleCard({
                 setIsExpanded(!isExpanded);
               }}
             >
-              <MoreVertical className="h-4 w-4" />
+              <Icon name="more_vert" className="h-4 w-4" />
             </Button>
           </div>
         </Button>
@@ -109,7 +109,7 @@ export function RuleCard({
                 }}
                 title="Copy token"
               >
-                <Copy className="h-3 w-3" />
+                <Icon name="content_copy" className="h-3 w-3" />
               </Button>
             </div>
 
@@ -124,7 +124,7 @@ export function RuleCard({
                 }}
                 className="flex-1"
               >
-                <Pencil className="mr-1 h-3 w-3" />
+                <Icon name="edit" className="mr-1 h-3 w-3" />
                 Edit
               </Button>
               <Button
@@ -136,7 +136,7 @@ export function RuleCard({
                 }}
                 className="flex-1"
               >
-                <Trash2 className="mr-1 h-3 w-3" />
+                <Icon name="delete" className="mr-1 h-3 w-3" />
                 Delete
               </Button>
             </div>

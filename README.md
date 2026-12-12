@@ -430,7 +430,7 @@ MIT License - see [LICENSE](LICENSE) for details
 ## Acknowledgments
 
 - [Shadcn UI](https://ui.shadcn.com/) - Component library
-- [Lucide Icons](https://lucide.dev/) - Icon set
+- [Material Symbols](https://fonts.google.com/icons) - Icon set
 - [Chrome Extensions Docs](https://developer.chrome.com/docs/extensions/) - API reference
 
 ---

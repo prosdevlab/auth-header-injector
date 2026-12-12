@@ -1,4 +1,4 @@
-import { Globe } from 'lucide-react';
+import { Icon } from '@/components/ui/icon';
 
 interface PageInfoProps {
   orgName: string | null;
@@ -13,7 +13,7 @@ interface PageInfoProps {
 export function PageInfo({ orgName, isLoading, isRestricted }: PageInfoProps) {
   return (
     <div className="flex items-center gap-2">
-      <Globe className="h-4 w-4 text-primary flex-shrink-0" />
+      <Icon name="language" className="h-4 w-4 text-primary flex-shrink-0" />
       {isLoading ? (
         <span className="text-sm text-muted-foreground">Loading...</span>
       ) : isRestricted ? (

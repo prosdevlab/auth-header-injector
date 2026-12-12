@@ -1,62 +1,63 @@
+@import "./tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  :root {
-    /* Purple-themed light mode */
-    --background: 270 20% 98%;
-    --foreground: 270 15% 10%;
-    --card: 0 0% 100%;
-    --card-foreground: 270 15% 10%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 270 15% 10%;
-    --primary: 270 70% 55%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 270 30% 95%;
-    --secondary-foreground: 270 15% 10%;
-    --muted: 270 20% 96%;
-    --muted-foreground: 270 10% 45%;
-    --accent: 280 60% 50%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 270 20% 88%;
-    --input: 270 20% 88%;
-    --ring: 270 70% 55%;
-    --radius: 0.5rem;
+  * {
+    border-color: var(--md-outline-variant);
   }
 
-  .dark {
-    /* Dark mode with muted indigo accents (professional with character) */
-    --background: 220 13% 9%; /* Deep neutral gray-blue (like Chrome dark) */
-    --foreground: 0 0% 95%; /* Pure white-ish */
-    --card: 220 13% 13%; /* Slightly lighter gray card */
-    --card-foreground: 0 0% 95%; /* Pure white-ish */
-    --popover: 220 13% 13%; /* Match card */
-    --popover-foreground: 0 0% 95%; /* Pure white-ish */
-    --primary: 250 50% 55%; /* Muted indigo/purple (lower saturation) */
-    --primary-foreground: 0 0% 100%; /* Pure white on indigo */
-    --secondary: 220 13% 18%; /* Subtle gray for secondary elements */
-    --secondary-foreground: 0 0% 90%; /* Light gray text */
-    --muted: 220 13% 18%; /* Match secondary */
-    --muted-foreground: 0 0% 60%; /* Medium gray (like Chrome muted text) */
-    --accent: 250 50% 50%; /* Slightly darker indigo accent */
-    --accent-foreground: 0 0% 100%; /* Pure white */
-    --destructive: 0 63% 55%; /* Red for destructive actions */
-    --destructive-foreground: 0 0% 98%; /* White on red */
-    --border: 220 13% 24%; /* Subtle border (lighter than bg) */
-    --input: 220 13% 24%; /* Match border */
-    --ring: 250 50% 55%; /* Muted indigo focus ring */
+  body {
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  /* One focus ring for every control: 3px of primary, outside a 2px gap. */
+  :focus-visible {
+    outline: 3px solid var(--md-primary);
+    outline-offset: 2px;
   }
 }
 
-@layer base {
-  * {
-    border-color: hsl(var(--border));
+@layer components {
+  /*
+   * Material 3 state layer: the control's content colour over it, at 8% on hover and 12% when pressed or
+   * focused. Put it on any control: `<button class="state-layer ...">`.
+   */
+  .state-layer {
+    position: relative;
+    isolation: isolate;
   }
-  body {
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
+
+  .state-layer::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms;
+  }
+
+  .state-layer:hover::before {
+    opacity: 0.08;
+  }
+
+  .state-layer:focus-visible::before,
+  .state-layer:active::before,
+  .state-layer[data-highlighted]::before {
+    opacity: 0.12;
+  }
+
+  .state-layer:disabled::before,
+  .state-layer[data-disabled]::before {
+    opacity: 0;
   }
 }

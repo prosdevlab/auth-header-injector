@@ -1,6 +1,6 @@
-import { ChevronDown, ChevronRight, Play, Shield, ShieldOff } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import type { AuthRule } from '@/shared/types';
 import { RuleCard } from './RuleCard';
 
@@ -48,7 +48,7 @@ export function RulesList({
     return (
       <div className="flex flex-col items-center gap-4 py-12 px-4 text-center">
         <div className="rounded-full bg-muted p-4">
-          <ShieldOff className="h-8 w-8 text-muted-foreground" />
+          <Icon name="block" className="h-8 w-8 text-muted-foreground" />
         </div>
         <div>
           <p className="text-sm font-medium">Extension Disabled</p>
@@ -65,7 +65,7 @@ export function RulesList({
     return (
       <div className="flex flex-col items-center gap-4 py-12 px-4 text-center">
         <div className="rounded-full bg-primary/10 p-4">
-          <Shield className="h-8 w-8 text-primary" />
+          <Icon name="shield" className="h-8 w-8 text-primary" />
         </div>
         <div>
           <p className="text-sm font-medium">Welcome!</p>
@@ -93,7 +93,7 @@ export function RulesList({
       <div className="space-y-6 p-4">
         <div className="flex flex-col items-center gap-4 py-8 text-center">
           <div className="rounded-full bg-muted p-3">
-            <Shield className="h-6 w-6 text-muted-foreground" />
+            <Icon name="shield" className="h-6 w-6 text-muted-foreground" />
           </div>
           <div>
             <p className="text-sm font-medium">No rules match {currentHostname}</p>
@@ -150,7 +150,7 @@ export function RulesList({
       {hasMatches && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <Play className="h-3.5 w-3.5 text-primary fill-primary" />
+            <Icon name="check_circle" className="h-3.5 w-3.5 text-primary" />
             <p className="text-xs font-semibold uppercase text-primary">
               For This Page ({matchedRules.length})
             </p>
@@ -179,12 +179,12 @@ export function RulesList({
           <button
             type="button"
             onClick={() => setIsOtherRulesExpanded(!isOtherRulesExpanded)}
-            className="flex items-center gap-2 w-full hover:opacity-70 transition-opacity"
+            className="state-layer flex items-center gap-2 w-full rounded-md px-2 py-1 -mx-2"
           >
             {isOtherRulesExpanded ? (
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              <Icon name="expand_more" className="h-3.5 w-3.5 text-muted-foreground" />
             ) : (
-              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+              <Icon name="chevron_right" className="h-3.5 w-3.5 text-muted-foreground" />
             )}
             <p className="text-xs font-semibold uppercase text-muted-foreground">
               Other Rules ({otherRules.length})

@@ -1,0 +1,89 @@
+/*
+ * Auth HI!'s colour roles: Material 3, filled from Chromium's baseline palette, so the side panel looks like
+ * part of Chrome. Light or dark follows Chrome (prefers-color-scheme).
+ *
+ * The only file with colour values in it. Plain CSS with no build step: another project can use it as it is.
+ * `success` is Material's tertiary in Chromium's green; `warning` is a yellow pair from the same palette.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  --md-surface: #ffffff;
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #f8fafd;
+  --md-surface-container: #f0f4f9;
+  --md-surface-container-high: #e9eef6;
+  --md-surface-container-highest: #dde3ea;
+  --md-on-surface: #1f1f1f;
+  --md-on-surface-variant: #444746;
+  --md-outline: #747775;
+  --md-outline-variant: #c4c7c5;
+
+  --md-primary: #0b57d0;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #d3e3fd;
+  --md-on-primary-container: #041e49;
+  --md-secondary-container: #c2e7ff;
+  --md-on-secondary-container: #001d35;
+
+  --md-inverse-surface: #303030;
+  --md-inverse-on-surface: #f2f2f2;
+  --md-inverse-primary: #a8c7fa;
+
+  --md-error: #b3261e;
+  --md-on-error: #ffffff;
+  --md-error-container: #f9dedc;
+  --md-on-error-container: #410e0b;
+
+  --md-success: #146c2e;
+  --md-on-success: #ffffff;
+  --md-success-container: #c4eed0;
+  --md-on-success-container: #072711;
+
+  --md-warning: #7a5900;
+  --md-warning-container: #ffefc2;
+
+  --md-scrim: #000000;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --md-surface: #131314;
+    --md-surface-container-lowest: #0e0e0e;
+    --md-surface-container-low: #1b1b1c;
+    --md-surface-container: #1e1f20;
+    --md-surface-container-high: #282a2c;
+    --md-surface-container-highest: #333537;
+    --md-on-surface: #e3e3e3;
+    --md-on-surface-variant: #c4c7c5;
+    --md-outline: #8e918f;
+    --md-outline-variant: #444746;
+
+    --md-primary: #a8c7fa;
+    --md-on-primary: #062e6f;
+    --md-primary-container: #0842a0;
+    --md-on-primary-container: #d3e3fd;
+    --md-secondary-container: #004a77;
+    --md-on-secondary-container: #c2e7ff;
+
+    --md-inverse-surface: #e3e3e3;
+    --md-inverse-on-surface: #303030;
+    --md-inverse-primary: #0b57d0;
+
+    --md-error: #f2b8b5;
+    --md-on-error: #601410;
+    --md-error-container: #8c1d18;
+    --md-on-error-container: #f9dedc;
+
+    --md-success: #6dd58c;
+    --md-on-success: #0a3818;
+    --md-success-container: #0f5223;
+    --md-on-success-container: #c4eed0;
+
+    --md-warning: #f5d98b;
+    --md-warning-container: #3d2f00;
+
+    --md-scrim: #000000;
+  }
+}

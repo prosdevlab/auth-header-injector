@@ -1,7 +1,7 @@
 import { formatDistanceToNow } from 'date-fns';
-import { Activity, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import type { DomainStats } from '../hooks/useRequestStats';
 
 interface ActivityStatusProps {
@@ -37,7 +37,7 @@ export function ActivityStatus({ requestCount, lastSeen, domains }: ActivityStat
           className="h-auto p-0 hover:bg-transparent justify-start w-full"
         >
           <div className="flex items-center gap-2">
-            <Activity className="h-3.5 w-3.5 text-primary" />
+            <Icon name="arrow_outward" className="h-3.5 w-3.5 text-primary" />
             <span className="text-xs font-medium text-primary">
               {requestCount} request{requestCount === 1 ? '' : 's'}
               {lastSeen && (
@@ -46,7 +46,8 @@ export function ActivityStatus({ requestCount, lastSeen, domains }: ActivityStat
                 </span>
               )}
             </span>
-            <ChevronDown
+            <Icon
+              name="expand_more"
               className={`h-3 w-3 text-muted-foreground transition-transform ${
                 isExpanded ? 'rotate-180' : ''
               }`}
@@ -55,7 +56,7 @@ export function ActivityStatus({ requestCount, lastSeen, domains }: ActivityStat
         </Button>
       ) : (
         <div className="flex items-center gap-2">
-          <Activity className="h-3.5 w-3.5 text-primary" />
+          <Icon name="arrow_outward" className="h-3.5 w-3.5 text-primary" />
           <span className="text-xs font-medium text-primary">
             {requestCount} request{requestCount === 1 ? '' : 's'}
             {lastSeen && (
