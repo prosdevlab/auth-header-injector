@@ -59,7 +59,18 @@ export const STORAGE_KEYS_V2 = {
   ENABLED: 'enabled_v2',
   MIGRATED: 'migrated_v2',
   NEXT_CHROME_ID: 'next_chrome_id_v2',
+  APPLY_ERROR: 'apply_error_v2',
 } as const;
+
+/**
+ * Why Chrome's rules couldn't be rebuilt, for the panel to show. While one is stored, no rule is applied.
+ */
+export interface ApplyError {
+  message: string;
+  /** The rule Chrome named, when it named one. */
+  ruleId?: string;
+  at: number;
+}
 
 /**
  * Message types for communication between extension parts

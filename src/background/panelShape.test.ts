@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AuthRule, Rule } from '@/shared/types';
-import { fromPanelRules, toPanelRule } from './panelShape';
+import { fromPanelRules, savePanelRules, toPanelRule } from './panelShape';
 import { fromV1, getNextChromeId, setRules } from './storage';
 import { toUrlFilter } from './utils/requestTracking';
 
@@ -100,5 +100,62 @@ describe('fromPanelRules', () => {
       ['a', 1],
       ['c', 3],
     ]);
+  });
+});
+
+describe('savePanelRules', () => {
+  /** Local storage already holding `count` enabled rules, saved through the panel. */
+  async function holding(count: number) {
+    const data: Record<string, unknown> = {};
+    const local = {
+      get: async (keys: string | string[]) =>
+        Object.fromEntries(
+          [keys]
+            .flat()
+            .filter((k) => k in data)
+            .map((k) => [k, structuredClone(data[k])]),
+        ),
+      set: vi.fn(async (items: Record<string, unknown>) => void Object.assign(data, items)),
+    };
+    const list = Array.from({ length: count }, (_, i) => panelRule(`r${i}`, `a.com/r${i}`));
+    expect(await savePanelRules(local, list)).toEqual({ saved: true });
+    local.set.mockClear();
+    return { local, data, list, before: structuredClone(data) };
+  }
+
+  it('refuses the 301st enabled rule, and writes nothing', async () => {
+    const { local, data, list, before } = await holding(300);
+
+    const result = await savePanelRules(local, [...list, panelRule('r300', 'a.com/r300')]);
+
+    expect(result).toEqual({ saved: false, reason: expect.stringContaining('300') });
+    expect(local.set).not.toHaveBeenCalled();
+    expect(data).toEqual(before);
+  });
+
+  it('refuses turning on a rule past 300', async () => {
+    const { local, list } = await holding(300);
+    const off = { ...panelRule('off', 'b.com'), enabled: false };
+    expect(await savePanelRules(local, [...list, off])).toEqual({ saved: true });
+
+    const result = await savePanelRules(local, [...list, { ...off, enabled: true }]);
+
+    expect(result.saved).toBe(false);
+  });
+
+  it('still saves a change that adds no enabled rule, even over 300', async () => {
+    const { local, list } = await holding(300);
+    const over = [...list, panelRule('r300', 'a.com/r300')];
+    expect((await savePanelRules(local, over)).saved).toBe(false);
+
+    // A disabled rule, an edited token, and a rule turned off are all saved.
+    expect(
+      await savePanelRules(local, [...list, { ...panelRule('x', 'x.com'), enabled: false }]),
+    ).toEqual({
+      saved: true,
+    });
+    const edited = list.map((r, i) => (i === 0 ? { ...r, token: 'new' } : r));
+    expect(await savePanelRules(local, edited)).toEqual({ saved: true });
+    expect(await savePanelRules(local, list.slice(1))).toEqual({ saved: true });
   });
 });

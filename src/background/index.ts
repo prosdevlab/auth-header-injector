@@ -1,17 +1,15 @@
 /**
  * Auth Header Injector - Background Service Worker
  *
- * Initializes SDK Kit with all plugins and manages header injection. Rules and the switch live in
- * chrome.storage.local (storage.ts), copied once from v1's chrome.storage.sync.
+ * Rules and the switch live in chrome.storage.local (storage.ts), copied once from v1's
+ * chrome.storage.sync. apply.ts rebuilds Chrome's rules from them, one change at a time.
  */
 
 import { SDK } from '@lytics/sdk-kit';
 import { type AuthRule, type Rule, STORAGE_KEYS, STORAGE_KEYS_V2 } from '@/shared/types';
-import { fromPanelRules, toPanelRule } from './panelShape';
-import { chromeStoragePlugin } from './plugins/chromeStorage';
-import { patternMatcherPlugin } from './plugins/patternMatcher';
-import { requestInterceptorPlugin } from './plugins/requestInterceptor';
-import { getEnabled, getNextChromeId, getRules, migrate, setEnabled, setRules } from './storage';
+import { createApply, type RebuildResult } from './apply';
+import { savePanelRules, toPanelRule } from './panelShape';
+import { getEnabled, getRules, migrate, setEnabled } from './storage';
 import {
   extractHostname,
   findMatchingRule,
@@ -28,24 +26,8 @@ const sdk = new SDK({
   version: '0.1.1',
 });
 
-// Register plugins
-sdk.use(chromeStoragePlugin).use(patternMatcherPlugin).use(requestInterceptorPlugin);
-
-// Listen to SDK events for debugging
 sdk.on('sdk:ready', () => {
   console.log('[Auth Header Injector] Ready!');
-});
-
-sdk.on('interceptor:enabled', (data) => {
-  console.log(`[Auth Header Injector] Interceptor enabled with ${data.ruleCount} rule(s)`);
-});
-
-sdk.on('interceptor:disabled', () => {
-  console.log('[Auth Header Injector] Interceptor disabled');
-});
-
-sdk.on('interceptor:error', (error) => {
-  console.error('[Auth Header Injector] Interceptor error:', error);
 });
 
 // ============================================================================
@@ -79,17 +61,25 @@ const sync = chrome.storage.sync;
 /** Every write to v2's storage, and every rebuild of Chrome's rules, runs here, one after another. */
 const serial = createQueue();
 
-/** Rebuilds Chrome's rules from storage; with the switch off, removes them all. */
-async function apply(): Promise<void> {
-  await (sdk as any).interceptor.enable();
+const { rebuild } = createApply({ dnr: chrome.declarativeNetRequest, local, serial });
+
+/** Rebuilds Chrome's rules, after every change already queued, and logs the outcome. */
+async function apply(): Promise<RebuildResult> {
+  const result = await rebuild();
+  if (result.status === 'failed') {
+    console.error('[Auth Header Injector] Chrome refused the rules; none apply:', result.error);
+  } else {
+    console.log('[Auth Header Injector] Rules applied:', result);
+  }
+  return result;
 }
 
-/** As `apply`, where a failure is only logged, and the next change tries again. */
+/** As `apply`, where even a failure to remove the rules is only logged, and the next change tries again. */
 async function applyOrLog(): Promise<void> {
   try {
     await apply();
   } catch (error) {
-    console.error('[Auth Header Injector] Applying rules failed:', error);
+    console.error('[Auth Header Injector] Removing rules failed:', error);
   }
 }
 
@@ -98,12 +88,14 @@ async function applyOrLog(): Promise<void> {
  * marker, so the next start, or the next change to sync, tries again.
  */
 async function migrateAndApply(): Promise<void> {
-  try {
-    const { copied } = await migrate(local, sync);
-    if (copied > 0) console.log(`[Auth Header Injector] Copied ${copied} rule(s) from sync`);
-  } catch (error) {
-    console.error('[Auth Header Injector] Copying rules from sync failed:', error);
-  }
+  await serial(async () => {
+    try {
+      const { copied } = await migrate(local, sync);
+      if (copied > 0) console.log(`[Auth Header Injector] Copied ${copied} rule(s) from sync`);
+    } catch (error) {
+      console.error('[Auth Header Injector] Copying rules from sync failed:', error);
+    }
+  });
   await applyOrLog();
 }
 
@@ -113,7 +105,7 @@ async function migrateAndApply(): Promise<void> {
  */
 const start = once(async () => {
   await sdk.init();
-  await serial(migrateAndApply);
+  await migrateAndApply();
   cachedRules = (await getRules(local)).map(toPanelRule);
 });
 
@@ -126,7 +118,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   // v1's rules arriving late from Chrome sync: append the ones not already here. A no-op once copied.
   if (area === 'sync' && changes[STORAGE_KEYS.RULES]) {
     start()
-      .then(() => serial(migrateAndApply))
+      .then(migrateAndApply)
       .catch((error) => console.error('[Auth Header Injector] Late copy failed:', error));
   }
   // Keep the stats cache in step with v2's rules
@@ -236,16 +228,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
 
         case 'SET_RULES': {
-          const panelRules = message.data as AuthRule[];
-          await serial(async () => {
-            const converted = fromPanelRules(
-              panelRules,
-              await getRules(local),
-              await getNextChromeId(local),
-            );
-            await setRules(local, converted.rules, converted.nextChromeId);
-            await applyOrLog(); // as before: a save succeeds even if Chrome refuses the rules
-          });
+          const saved = await serial(() => savePanelRules(local, message.data as AuthRule[]));
+          if (!saved.saved) {
+            sendResponse({ success: false, error: saved.reason }); // nothing changed
+            break;
+          }
+          // A save succeeds even if Chrome refuses the rules: then none apply, and the error is stored.
+          await applyOrLog();
           sendResponse({ success: true });
           break;
         }
@@ -257,10 +246,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
         case 'SET_ENABLED': {
           const enabled = message.data as boolean;
-          await serial(async () => {
-            await setEnabled(local, enabled);
-            await apply(); // off removes every rule; a failure reaches the panel, as before
-          });
+          await serial(() => setEnabled(local, enabled));
+          await apply(); // off removes every rule; a failure to remove them reaches the panel
           sendResponse({ success: true });
           break;
         }

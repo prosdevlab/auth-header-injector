@@ -5,7 +5,13 @@
  * Takes the storage areas as arguments and imports nothing from Chrome or the panel.
  */
 
-import { type AuthRule, STORAGE_KEYS_V2 as KEYS, type Rule, STORAGE_KEYS } from '../shared/types';
+import {
+  type ApplyError,
+  type AuthRule,
+  STORAGE_KEYS_V2 as KEYS,
+  type Rule,
+  STORAGE_KEYS,
+} from '../shared/types';
 import { readHostPattern } from './utils/requestTracking';
 
 /** The part of a chrome.storage area this module uses. */
@@ -40,6 +46,16 @@ export async function getEnabled(local: StorageArea): Promise<boolean> {
 
 export async function setEnabled(local: StorageArea, enabled: boolean): Promise<void> {
   await local.set({ [KEYS.ENABLED]: enabled });
+}
+
+/** The last rebuild's error, if it failed; `null` once a rebuild succeeds. */
+export async function getApplyError(local: StorageArea): Promise<ApplyError | null> {
+  const result = await local.get(KEYS.APPLY_ERROR);
+  return (result[KEYS.APPLY_ERROR] as ApplyError | null | undefined) ?? null;
+}
+
+export async function setApplyError(local: StorageArea, error: ApplyError | null): Promise<void> {
+  await local.set({ [KEYS.APPLY_ERROR]: error });
 }
 
 /** The next unused chromeId: the stored counter, and never one an existing rule holds. */

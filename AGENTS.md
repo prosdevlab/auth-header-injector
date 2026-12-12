@@ -27,9 +27,10 @@ same checks CI runs.
 
 - `src/manifest.json`: the manifest. The side panel is the only interface it ships.
 - `src/background/`: the service worker. `index.ts` wires it up and answers the panel's messages
-  (`GET_RULES`, `SET_RULES`, `GET_ENABLED`, `SET_ENABLED`, `GET_STATUS`). `plugins/` holds the storage and
-  request interceptor plugins, built on sdk-kit (`@lytics/sdk-kit`), which is archived: don't build new work on
-  it. `utils/` holds pure functions.
+  (`GET_RULES`, `SET_RULES`, `GET_ENABLED`, `SET_ENABLED`, `GET_STATUS`). The modules take the Chrome APIs
+  they use as arguments: `storage.ts` (storage and the copy from sync), `rules.ts` (pure: Chrome rules,
+  priorities, ties) and `apply.ts` (rebuilds Chrome's rules). `utils/` holds pure functions. sdk-kit
+  (`@lytics/sdk-kit`) is archived and on its way out: don't build new work on it.
 - `src/panel/`: the side panel (React). This is the UI users see.
 - `src/popup/` and `src/options/`: built by nothing in the manifest, so users never see them. Don't add work
   there.
@@ -44,8 +45,11 @@ same checks CI runs.
   lists in the old shape, converted in `src/background/panelShape.ts`. Request stats live in
   `chrome.storage.local`.
 - **Headers** are added by `declarativeNetRequest` dynamic rules, one per enabled rule, on `xmlhttprequest` and
-  `other` requests. `enable()` in the request interceptor reads the switch first: when it's off, it applies
-  nothing, whatever called it.
+  `other` requests, each with its rule's `chromeId`. `rebuild()` in `apply.ts` reads the switch first: when it's
+  off, it applies nothing, whatever called it. Rebuilds run one at a time, after the change that caused them,
+  and replace every rule in one call. If Chrome refuses the set, every rule is removed and the error is
+  stored in `apply_error_v2`. A save that would leave more than 300 enabled rules is refused before it's
+  written.
 - **Patterns** are stored as typed, and anchored when the Chrome rule is built (`toUrlFilter` in
   `src/background/utils/requestTracking.ts`): a pattern that starts with a host becomes `||host^` or
   `||host/path`, so it never matches an address that only mentions that host.
