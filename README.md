@@ -294,7 +294,12 @@ pnpm format
 
 # Type check
 pnpm type-check
+
+# End-to-end: the built extension in a real Chromium (once: pnpm exec playwright install chromium)
+pnpm build && pnpm test:e2e
 ```
+
+Releasing a new version: see [RELEASING.md](RELEASING.md).
 
 ### Project Scripts
 
