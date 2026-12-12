@@ -87,8 +87,8 @@ same checks CI runs.
     CSS shrinks every corner of an element when an infinite radius (`rounded-*-full`) meets another.
   - **A native element first, Radix where there is none, our own code last.** Radios are
     `<input type="radio">`, hidden visually and drawn with `peer-*` (`components/ui/radio.tsx`); Radix
-    gives the dialog, select and switch. `src/components/ui` knows nothing of rules, so it can move to a
-    shared library one day.
+    gives the sheet's dialog and the switch. Add a component when the panel uses it, not before.
+    `src/components/ui` knows nothing of rules, so it can move to a shared library one day.
   - **A new icon** is added to `src/components/ui/icon-paths.ts` from Material Symbols (Rounded, weight 400).
 - **State:** React hooks; no state library. State that changes by rules, such as the rule sheet's, is a
   pure reducer beside its other logic (`sheetReducer` in `panel/utils/sheet.ts`). **No effects:** `useEffect`, `useLayoutEffect` and
