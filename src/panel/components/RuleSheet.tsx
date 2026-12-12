@@ -492,6 +492,27 @@ const TRY_LOOK: Record<string, { icon: IconName; className: string }> = {
 /** What "Try an address" found, announced as it changes. */
 function TryLine({ result }: { result: NonNullable<ReturnType<typeof tryAddress>> }) {
   const look = TRY_LOOK[result.kind] ?? TRY_LOOK.no;
+  if (result.kind === 'other') {
+    // Two lines: the rule whose header the address gets, then its pattern and why, as supporting text.
+    return (
+      <span className="flex items-start gap-1.5">
+        <Icon name="info" size={18} className="mt-px text-on-surface-variant" />
+        <span className="flex flex-col gap-0.5">
+          <span>
+            This address would get the header from <strong>{result.name}</strong> instead
+          </span>
+          <span className="text-xs text-on-surface-variant">
+            {result.pattern ? (
+              <>
+                <span className="font-mono">{result.pattern}</span>,{' '}
+              </>
+            ) : null}
+            {result.reason}
+          </span>
+        </span>
+      </span>
+    );
+  }
   return (
     <span className={cn('flex items-center gap-1.5', look?.className)}>
       <Icon name={look?.icon ?? 'close'} size={18} />

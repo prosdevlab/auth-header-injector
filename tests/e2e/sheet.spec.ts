@@ -44,9 +44,9 @@ test('a tie asks which rule wins; Save without an answer keeps the older rule wi
   await expect(question).toBeVisible();
   await expect(question.getByRole('radio', { checked: true })).toHaveCount(0);
   await panel.getByLabel('Try an address').fill(`http://${host}/echo`);
-  await expect(panel.getByRole('status')).toHaveText(
-    'Old API wins here, so its header is sent instead',
-  );
+  const status = panel.getByRole('status');
+  await expect(status).toContainText('This address would get the header from Old API instead');
+  await expect(status).toContainText(`${host}, the older rule`);
   await panel.getByRole('button', { name: 'Save rule' }).click();
   await expect(panel.getByRole('dialog')).toBeHidden();
   await extension.settle();
