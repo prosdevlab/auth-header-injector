@@ -2,8 +2,8 @@
  * Tests for background service worker migration logic
  */
 
-import type { AuthRule } from '@/shared/types';
 import { describe, expect, it } from 'vitest';
+import type { AuthRule } from '@/shared/types';
 
 // Import migration function directly (exported from index.ts)
 // We test it in isolation to avoid importing the entire background worker

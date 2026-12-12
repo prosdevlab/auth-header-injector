@@ -1,8 +1,8 @@
+import { SDK } from '@lytics/sdk-kit';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chromeStoragePlugin } from '@/background/plugins/chromeStorage';
 import { requestInterceptorPlugin } from '@/background/plugins/requestInterceptor';
 import type { AuthRule } from '@/shared/types';
-import { SDK } from '@lytics/sdk-kit';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('Request Interceptor Plugin', () => {
   let sdk: SDK;

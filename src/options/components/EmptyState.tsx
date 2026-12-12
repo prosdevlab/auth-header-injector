@@ -1,5 +1,5 @@
-import { Button } from '@/components/ui/button';
 import { FileText } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 interface EmptyStateProps {
   onAddRule: () => void;

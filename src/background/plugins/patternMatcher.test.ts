@@ -1,6 +1,6 @@
-import { patternMatcherPlugin } from '@/background/plugins/patternMatcher';
 import { SDK } from '@lytics/sdk-kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { patternMatcherPlugin } from '@/background/plugins/patternMatcher';
 
 describe('Pattern Matcher Plugin', () => {
   let sdk: SDK;

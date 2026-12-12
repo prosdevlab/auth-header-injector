@@ -1,10 +1,10 @@
+import { AlertCircle, Copy, ExternalLink, Globe, Shield, ShieldOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useAuthRules } from '@/options/hooks/useAuthRules';
 import { useExtensionEnabled } from '@/options/hooks/useExtensionEnabled';
-import { AlertCircle, Copy, ExternalLink, Globe, Shield, ShieldOff } from 'lucide-react';
 import { useCurrentTab } from './hooks/useCurrentTab';
 import { useMatchedRules } from './hooks/useMatchedRules';
 

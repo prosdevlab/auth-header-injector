@@ -1,7 +1,7 @@
-import { Button } from '@/components/ui/button';
 import { formatDistanceToNow } from 'date-fns';
 import { Activity, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import type { DomainStats } from '../hooks/useRequestStats';
 
 interface ActivityStatusProps {

@@ -4,15 +4,15 @@
  * Initializes SDK Kit with all plugins and manages header injection.
  */
 
-import type { AuthRule } from '@/shared/types';
 import { SDK } from '@lytics/sdk-kit';
+import type { AuthRule } from '@/shared/types';
 import { chromeStoragePlugin } from './plugins/chromeStorage';
 import { patternMatcherPlugin } from './plugins/patternMatcher';
 import { requestInterceptorPlugin } from './plugins/requestInterceptor';
 import {
-  type RequestStatsMap,
   extractHostname,
   findMatchingRule,
+  type RequestStatsMap,
   updateStats,
 } from './utils/requestTracking';
 

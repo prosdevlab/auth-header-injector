@@ -1,6 +1,6 @@
-import { chromeStoragePlugin } from '@/background/plugins/chromeStorage';
 import { SDK } from '@lytics/sdk-kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { chromeStoragePlugin } from '@/background/plugins/chromeStorage';
 
 describe('Chrome Storage Plugin', () => {
   let sdk: SDK;

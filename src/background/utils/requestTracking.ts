@@ -75,7 +75,7 @@ export function extractHostname(url: string): string | null {
 export function extractDomainPattern(pattern: string): string {
   // If pattern includes protocol, extract just the domain part
   if (pattern.includes('://')) {
-    const match = pattern.match(/^[^:]+:\/\/([^\/]+)/);
+    const match = pattern.match(/^[^:]+:\/\/([^/]+)/);
     if (match?.[1]) {
       return match[1]; // e.g., "*.lytics.io"
     }
