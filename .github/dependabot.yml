@@ -13,6 +13,9 @@ updates:
       dependencies:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
+    # Until v2: it replaces the sdk-kit plugins with plain modules, and this rule comes out with sdk-kit.
+    ignore:
+      - dependency-name: "@lytics/sdk-kit"
 
   # Keeps the workflows' pinned action SHAs current.
   - package-ecosystem: github-actions
