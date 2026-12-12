@@ -19,7 +19,7 @@ const panelRule = (id: string, pattern: string): AuthRule => ({
   id,
   pattern,
   token: `token-${id}`,
-  scheme: 'Basic',
+  scheme: 'Raw',
   label: `Label ${id}`,
   enabled: true,
   createdAt: 1,

@@ -19,3 +19,21 @@ test("a rule with a path wins over its site's rule", async ({ extension, echoPor
   await expect.poll(() => extension.header(`http://${host}`, '/echo')).toBe('Bearer path-token');
   await expect.poll(() => extension.header(`http://${host}`, '/other')).toBe('Bearer site-token');
 });
+
+test('a path rule ends at a path boundary; a path ending in / stays open', async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  const origin = `http://${host}`;
+  await extension.add(
+    rule('admin', `${host}/admin`, 'admin-token'),
+    rule('api', `${host}/api/`, 'api-token'),
+  );
+
+  await expect.poll(() => extension.header(origin, '/admin')).toBe('Bearer admin-token');
+  await expect.poll(() => extension.header(origin, '/admin/users')).toBe('Bearer admin-token');
+  await expect.poll(() => extension.header(origin, '/api/users')).toBe('Bearer api-token');
+  await extension.settle();
+  expect(await extension.header(origin, '/administrator')).toBeNull();
+});
