@@ -6,13 +6,14 @@
  */
 
 import type { AuthRule, Rule } from '../shared/types';
-import { fromV1 } from './storage';
+import { overLimit, patternOf } from './rules';
+import { fromV1, getNextChromeId, getRules, type StorageArea, setRules } from './storage';
 
 /** A v2 rule as the panel shows it: its `site` and `path`, or its `filter`, joined back into `pattern`. */
 export function toPanelRule(rule: Rule): AuthRule {
   return {
     id: rule.id,
-    pattern: rule.filter ?? `${rule.site}${rule.path ?? ''}`,
+    pattern: patternOf(rule),
     token: rule.token,
     ...(rule.label === undefined ? {} : { label: rule.label }),
     scheme: rule.scheme,
@@ -39,4 +40,20 @@ export function fromPanelRules(
     return before?.username === undefined ? rule : { ...rule, username: before.username };
   });
   return { rules, nextChromeId: next };
+}
+
+/**
+ * Saves the panel's whole list, unless it would leave more than 300 enabled rules: then nothing is
+ * written, and the reason comes back for the panel to show. Run it inside the worker's queue.
+ */
+export async function savePanelRules(
+  local: StorageArea,
+  panelRules: AuthRule[],
+): Promise<{ saved: true } | { saved: false; reason: string }> {
+  const stored = await getRules(local);
+  const converted = fromPanelRules(panelRules, stored, await getNextChromeId(local));
+  const reason = overLimit(stored, converted.rules);
+  if (reason) return { saved: false, reason };
+  await setRules(local, converted.rules, converted.nextChromeId);
+  return { saved: true };
 }

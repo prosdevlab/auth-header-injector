@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import type { AuthScheme, Rule } from '@/shared/types';
+import { findTies, headerValue, patternOf, toChromeRules } from './rules';
+import { fromV1 } from './storage';
+
+let nextId = 1;
+/** A v2 rule from a pattern, as the panel saves it. */
+const rule = (
+  id: string,
+  pattern: string,
+  extra: { scheme?: AuthScheme; enabled?: boolean; createdAt?: number } = {},
+): Rule =>
+  fromV1(
+    {
+      id,
+      pattern,
+      token: `token-${id}`,
+      scheme: extra.scheme ?? 'Bearer',
+      enabled: extra.enabled ?? true,
+      createdAt: extra.createdAt ?? 1,
+      updatedAt: 1,
+    },
+    nextId++,
+  );
+
+const byFilter = (rules: Rule[]) =>
+  new Map(toChromeRules(rules).map((r) => [r.condition.urlFilter, r]));
+
+describe('toChromeRules', () => {
+  // was: should enable interceptor with auth rules from storage
+  it('builds one Chrome rule per enabled rule, with its chromeId, anchored filter and header', () => {
+    const rules = [rule('1', '*.example.com'), rule('2', 'api.test.com')];
+
+    const chrome = toChromeRules(rules);
+
+    expect(chrome).toHaveLength(2);
+    const api = chrome.find((r) => r.condition.urlFilter === '||api.test.com^');
+    const wildcard = chrome.find((r) => r.condition.urlFilter === '||example.com^');
+    expect(api?.id).toBe(rules[1]?.chromeId);
+    expect(wildcard?.id).toBe(rules[0]?.chromeId);
+    expect(api?.action.requestHeaders?.[0]).toEqual({
+      header: 'Authorization',
+      operation: 'set',
+      value: 'Bearer token-2',
+    });
+    expect(api?.condition.resourceTypes).toEqual(['xmlhttprequest', 'other']);
+  });
+
+  // was: should use Bearer scheme by default / Raw / Basic / multiple rules with different schemes
+  it.each([
+    ['Bearer', 'Bearer abc123'],
+    ['Raw', 'abc123'],
+    ['Basic', 'Basic abc123'],
+  ] as const)('sends a %s rule as %j', (scheme, value) => {
+    expect(headerValue(scheme, 'abc123')).toBe(value);
+    const [built] = toChromeRules([{ ...rule('1', 'a.com', { scheme }), token: 'abc123' }]);
+    expect(built?.action.requestHeaders?.[0]?.value).toBe(value);
+  });
+
+  // was: should filter out disabled rules
+  it('leaves out disabled rules', () => {
+    const chrome = toChromeRules([rule('on', 'a.com'), rule('off', 'b.com', { enabled: false })]);
+    expect(chrome.map((r) => r.condition.urlFilter)).toEqual(['||a.com^']);
+  });
+
+  // was: should handle empty rules
+  it('builds nothing from no rules', () => {
+    expect(toChromeRules([])).toEqual([]);
+  });
+
+  // was: should assign priorities based on pattern specificity; should sort rules by specificity
+  it('gives the more specific pattern the higher priority, whatever order they are stored in', () => {
+    const rules = [
+      rule('wide', '*.com'),
+      rule('narrow', 'api.staging.com'),
+      rule('mid', '*.api.com'),
+    ];
+    for (const order of [rules, [...rules].reverse()]) {
+      const p = byFilter(order);
+      expect(p.get('||api.staging.com^')?.priority).toBeGreaterThan(
+        p.get('||api.com^')?.priority ?? 0,
+      );
+      expect(p.get('||api.com^')?.priority).toBeGreaterThan(p.get('||com^')?.priority ?? 0);
+    }
+  });
+
+  // was: when rules overlap › gives a rule with a path priority over its site
+  it('gives a rule with a path priority over its site', () => {
+    const p = byFilter([rule('site', 'api.example.com'), rule('path', 'api.example.com/v1/users')]);
+    expect(p.get('||api.example.com/v1/users')?.priority).toBeGreaterThan(
+      p.get('||api.example.com^')?.priority ?? 0,
+    );
+  });
+
+  // was: when rules overlap › never gives two rules the same priority, whatever order they are stored in
+  it('never gives two rules the same priority, whatever order they are stored in', () => {
+    const a = rule('a', 'one.example.com', { createdAt: 1 });
+    const b = rule('b', 'two.example.com', { createdAt: 2 });
+    const first = byFilter([a, b]);
+    const second = byFilter([b, a]);
+    expect(new Set([...first.values()].map((r) => r.priority)).size).toBe(2);
+    expect(second).toEqual(first);
+  });
+
+  it('gives the older rule the higher priority when two name the same place', () => {
+    const older = rule('older', 'a.com', { createdAt: 1 });
+    const newer = rule('newer', 'a.com', { createdAt: 2 });
+    const [first] = toChromeRules([newer, older]);
+    expect(first?.id).toBe(older.chromeId);
+  });
+
+  it('keeps a typed scheme pattern anchored, as 0.1.3 did', () => {
+    const built = toChromeRules([rule('1', 'https://api.example.com/v1')]);
+    expect(built[0]?.condition.urlFilter).toBe('|https://api.example.com/v1');
+  });
+});
+
+describe('patternOf', () => {
+  it.each(['a.com', 'a.com/v1', '*.a.com', 'https://a.com', '||a.com^'])('gives back %s', (p) => {
+    expect(patternOf(rule('1', p))).toBe(p);
+  });
+});
+
+describe('findTies', () => {
+  const ids = (rules: Rule[]) =>
+    findTies(rules).map((t) => [...t.rules.map((r) => r.id), t.winner.id]);
+
+  it('reports two enabled rules for the same place, the older winning', () => {
+    const rules = [
+      rule('new', 'a.com/v1', { createdAt: 2 }),
+      rule('old', 'a.com/v1', { createdAt: 1 }),
+    ];
+    expect(ids(rules)).toEqual([['new', 'old', 'old']]);
+  });
+
+  it('reports equally specific rules whose hosts and paths overlap, with the one Chrome applies', () => {
+    // Both match api.example.com/v1/...; both score 30; the longer pattern wins today.
+    const rules = [rule('path', 'example.com/v1'), rule('host', 'api.example.com')];
+    expect(ids(rules)).toEqual([['path', 'host', 'host']]);
+  });
+
+  it.each([
+    ['different hosts', 'one.example.com', 'two.example.com'],
+    ['different paths', 'a.com/v1', 'a.com/v2'],
+    ['different specificity', 'a.com', 'api.a.com'],
+    ['raw filters', '|https://a.com/x', '|https://a.com/y'],
+  ])('reports no tie for %s', (_label, a, b) => {
+    expect(findTies([rule('a', a), rule('b', b)])).toEqual([]);
+  });
+
+  it('ignores disabled rules', () => {
+    expect(findTies([rule('a', 'a.com'), rule('b', 'a.com', { enabled: false })])).toEqual([]);
+  });
+
+  it('treats a wildcard host as its domain', () => {
+    // *.a.com/v1 (20 + 10 - 1) never equals api.a.com (30): no tie. Same place still ties.
+    expect(ids([rule('w', '*.a.com'), rule('w2', '*.a.com')])).toEqual([['w', 'w2', 'w']]);
+  });
+});
