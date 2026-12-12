@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Rule } from '@/shared/types';
-import { answer, enabledSource, Refused, rulesSource, statsSource, tabSource } from './sources';
+import { answer, enabledSource, matchedSource, Refused, rulesSource, tabSource } from './sources';
+import type { Loadable } from './store';
 
 type Listener = (...args: never[]) => void;
 
@@ -21,6 +22,9 @@ type StorageListener = (
   changes: Record<string, chrome.storage.StorageChange>,
   area: string,
 ) => void;
+
+/** A store with nothing loaded yet. */
+const nothing = (): Loadable<never> => ({ status: 'loading' });
 
 const runtime = (reply: unknown) => ({ sendMessage: vi.fn(async () => reply) }) as never;
 
@@ -45,7 +49,7 @@ describe('rulesSource', () => {
   it('follows rules_v2 in local storage only, and stops when asked', () => {
     const events = fakeEvent<StorageListener>();
     const set = vi.fn();
-    const stop = rulesSource(runtime(undefined), events).watch(set, () => {});
+    const stop = rulesSource(runtime(undefined), events).watch(set, () => {}, nothing);
 
     events.fire({ rules_v2: { newValue: rules } }, 'sync');
     events.fire({ enabled_v2: { newValue: false } }, 'local');
@@ -65,7 +69,7 @@ describe('enabledSource', () => {
     expect(await enabledSource(runtime({ success: true, data: false }), events).load()).toBe(false);
 
     const set = vi.fn();
-    enabledSource(runtime(undefined), events).watch(set, () => {});
+    enabledSource(runtime(undefined), events).watch(set, () => {}, nothing);
     events.fire({ enabled_v2: { newValue: false } }, 'local');
     events.fire({ enabled_v2: {} }, 'local');
     expect(set.mock.calls).toEqual([[false], [true]]);
@@ -93,7 +97,7 @@ describe('tabSource', () => {
   it('reads again when another tab is chosen, or this one changes address or loads', () => {
     const fake = tabs(undefined);
     const reload = vi.fn();
-    const stop = tabSource(fake as never).watch(() => {}, reload);
+    const stop = tabSource(fake as never).watch(() => {}, reload, nothing);
 
     fake.onActivated.fire();
     fake.onUpdated.fire(1, { status: 'loading' });
@@ -106,16 +110,74 @@ describe('tabSource', () => {
   });
 });
 
-describe('statsSource', () => {
-  it('reads the stats, none when unset or unreadable', async () => {
-    const events = fakeEvent<StorageListener>();
-    const stats = { 'a.com': { count: 1, lastSeen: 2, ruleIds: ['a'] } };
-    const read = (result: () => Promise<unknown>) =>
-      statsSource({ get: vi.fn(result) } as never, events).load();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+describe('matchedSource', () => {
+  const tabs = (...queue: Array<Partial<chrome.tabs.Tab> | undefined>) => ({
+    query: vi.fn(async () => {
+      const tab = queue.length > 1 ? queue.shift() : queue[0];
+      return tab ? [tab] : [];
+    }),
+    onActivated: fakeEvent<() => void>(),
+    onUpdated: fakeEvent<(id: number, change: chrome.tabs.OnUpdatedInfo) => void>(),
+  });
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const ok = { status: 'ok', matches: [] };
 
-    expect(await read(async () => ({ request_stats: stats }))).toEqual(stats);
-    expect(await read(async () => ({}))).toEqual({});
-    expect(await read(async () => Promise.reject(new Error('x')))).toEqual({});
+  it('asks the worker once about the active tab', async () => {
+    const send = runtime({ success: true, data: ok });
+    const check = await matchedSource(
+      tabs({ id: 7, url: 'https://a.com/x' }) as never,
+      send,
+    ).load();
+    expect(check).toEqual({ kind: 'checked', tab: { id: 7, url: 'https://a.com/x' }, result: ok });
+    expect(
+      (send as { sendMessage: ReturnType<typeof vi.fn> }).sendMessage,
+    ).toHaveBeenCalledExactlyOnceWith({
+      type: 'GET_MATCHED',
+      data: { tabId: 7 },
+    });
+  });
+
+  it('asks nothing on a Chrome page, or with no tab', async () => {
+    const send = runtime(undefined);
+    expect(
+      await matchedSource(tabs({ id: 1, url: 'chrome://settings' }) as never, send).load(),
+    ).toEqual({
+      kind: 'chrome',
+      tab: { id: 1, url: 'chrome://settings' },
+    });
+    expect(await matchedSource(tabs(undefined) as never, send).load()).toEqual({ kind: 'no-tab' });
+    expect((send as { sendMessage: ReturnType<typeof vi.fn> }).sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('shows a switched-to tab as not asked about, spending no call; the same tab keeps its record', async () => {
+    const fake = tabs({ id: 2, url: 'https://b.com/' });
+    const send = runtime(undefined);
+    const set = vi.fn();
+    const shown: Loadable<unknown> = {
+      status: 'ready',
+      value: { kind: 'checked', tab: { id: 2, url: 'https://b.com/' }, result: ok },
+    };
+    const stop = matchedSource(fake as never, send).watch(
+      set,
+      () => {},
+      () => shown as never,
+    );
+
+    fake.onActivated.fire(); // still tab 2 at the same address
+    await tick();
+    expect(set).not.toHaveBeenCalled();
+
+    fake.query.mockResolvedValue([{ id: 3, url: 'https://c.com/' }] as never);
+    fake.onActivated.fire();
+    await tick();
+    fake.onUpdated.fire(3, { status: 'complete' }); // no new address: ignored
+    await tick();
+    stop();
+
+    expect(set.mock.calls).toEqual([
+      [{ kind: 'unchecked', tab: { id: 3, url: 'https://c.com/' } }],
+    ]);
+    expect((send as { sendMessage: ReturnType<typeof vi.fn> }).sendMessage).not.toHaveBeenCalled();
+    expect(fake.onActivated.count() + fake.onUpdated.count()).toBe(0);
   });
 });

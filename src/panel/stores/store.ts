@@ -15,10 +15,10 @@ export interface Source<T> {
   /** Reads the current value. */
   load(): Promise<T>;
   /**
-   * Starts listening to Chrome: calls `set` with a new value, or `reload` to read it afresh. Returns the
-   * function that stops listening.
+   * Starts listening to Chrome: calls `set` with a new value, or `reload` to read it afresh; `current`
+   * gives what the store shows now. Returns the function that stops listening.
    */
-  watch(set: (value: T) => void, reload: () => void): () => void;
+  watch(set: (value: T) => void, reload: () => void, current: () => Loadable<T>): () => void;
 }
 
 export interface Store<T> {
@@ -63,7 +63,11 @@ export function createStore<T>(source: Source<T>): Store<T> {
     subscribe(listener) {
       listeners.add(listener);
       if (!stop) {
-        stop = source.watch(set, () => void reload());
+        stop = source.watch(
+          set,
+          () => void reload(),
+          () => snapshot,
+        );
         void reload();
       }
       return () => {

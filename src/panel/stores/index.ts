@@ -5,13 +5,14 @@
 
 import type { RuleChange } from '@/background/changes';
 import type { Rule } from '@/shared/types';
-import { answer, enabledSource, rulesSource, statsSource, tabSource } from './sources';
+import { answer, enabledSource, matchedSource, rulesSource, tabSource } from './sources';
 import { createStore } from './store';
 
 export const rulesStore = createStore(rulesSource(chrome.runtime, chrome.storage.onChanged));
 export const enabledStore = createStore(enabledSource(chrome.runtime, chrome.storage.onChanged));
 export const tabStore = createStore(tabSource(chrome.tabs));
-export const statsStore = createStore(statsSource(chrome.storage.local, chrome.storage.onChanged));
+/** "This page". Refresh it with `matchedStore.reload()`, from the click. */
+export const matchedStore = createStore(matchedSource(chrome.tabs, chrome.runtime));
 
 /** Sends one rule change to the worker and shows every rule as it now has them. Throws its refusal. */
 export async function sendRuleChange(change: RuleChange): Promise<void> {

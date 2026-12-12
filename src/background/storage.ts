@@ -144,3 +144,11 @@ export async function migrate(local: StorageArea, sync: StorageArea): Promise<Mi
   });
   return { copied: added.length, done: true };
 }
+
+/** 0.1.x kept request counts by domain here. v2 doesn't count requests, so it deletes them. */
+export const OLD_STATS_KEY = 'request_stats';
+
+/** Deletes 0.1.x's request counts. Deleting a key that isn't there does nothing, so it runs every start. */
+export async function forgetStats(local: { remove(key: string): Promise<void> }): Promise<void> {
+  await local.remove(OLD_STATS_KEY);
+}

@@ -34,6 +34,12 @@ test.describe('updating from 0.1.3', () => {
       await expectHeaders();
     });
 
+    await test.step('on 0.1.3: requests counted by domain, as 0.1.3 stored them', async () => {
+      const counts = { [host]: { count: 3, lastSeen: Date.now(), ruleIds: ['site'] } };
+      await extension.write('local', { request_stats: counts });
+      expect(await extension.read('local', ['request_stats'])).toEqual({ request_stats: counts });
+    });
+
     await test.step('after the update: the same three apply, copied to local', async () => {
       await extension.update();
       await expectHeaders();
@@ -43,6 +49,8 @@ test.describe('updating from 0.1.3', () => {
       });
       const { data } = await extension.send({ type: 'GET_RULES' });
       expect((data as Rule[]).map(patternOf)).toEqual(rules.map((r) => r.pattern));
+      // v2 counts no requests, and keeps none of 0.1.3's counts.
+      expect(await extension.read('local', ['request_stats'])).toEqual({});
     });
 
     await test.step('sync still holds the rules, as 0.1.3 left them', async () => {

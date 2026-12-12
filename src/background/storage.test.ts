@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthRule, Rule } from '@/shared/types';
 import { headerValue } from './rules';
-import { fromV1, getEnabled, getNextChromeId, migrate, type StorageArea } from './storage';
-import { toUrlFilter } from './utils/requestTracking';
+import {
+  forgetStats,
+  fromV1,
+  getEnabled,
+  getNextChromeId,
+  migrate,
+  type StorageArea,
+} from './storage';
+import { toUrlFilter } from './utils/patterns';
 import { createQueue, once } from './utils/serial';
 
 /** An in-memory storage area, answering the way chrome.storage does. */
@@ -217,5 +224,13 @@ describe('createQueue', () => {
 
     expect(log).toEqual(['start a', 'end a', 'start b', 'end b']);
     expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled']);
+  });
+});
+
+describe('forgetStats', () => {
+  it("deletes 0.1.x's request counts, and nothing else", async () => {
+    const remove = vi.fn(async () => {});
+    await forgetStats({ remove });
+    expect(remove).toHaveBeenCalledExactlyOnceWith('request_stats');
   });
 });

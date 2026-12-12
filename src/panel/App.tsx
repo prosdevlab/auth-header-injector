@@ -1,22 +1,17 @@
 import { useState } from 'react';
-import { patternOf } from '@/background/rules';
 import type { Rule } from '@/shared/types';
-import { ContextBar } from './components/ContextBar';
 import { PanelFooter } from './components/PanelFooter';
 import { PanelHeader } from './components/PanelHeader';
 import { RuleSheet } from './components/RuleSheet';
 import { RulesList } from './components/RulesList';
+import { ThisPage } from './components/ThisPage';
 import { useAuthRules } from './hooks/useAuthRules';
 import { useCurrentTab } from './hooks/useCurrentTab';
 import { useExtensionEnabled } from './hooks/useExtensionEnabled';
-import { useRequestStats } from './hooks/useRequestStats';
-import {
-  activeRuleIds,
-  countForPatterns,
-  domainsForPatterns,
-  lastSeenForPatterns,
-} from './utils/requestStats';
-import { hostnameOf, orgOf, patternOrgOf } from './utils/tab';
+import { matchedStore } from './stores';
+import { useStore } from './stores/store';
+import { hostnameOf } from './utils/tab';
+import { pageView } from './utils/thisPage';
 
 export function App() {
   const {
@@ -29,26 +24,27 @@ export function App() {
   } = useAuthRules();
   const { isEnabled, loading: enabledLoading, setEnabled } = useExtensionEnabled();
   const { tab, loading: tabLoading } = useCurrentTab();
-  const { stats, loading: statsLoading } = useRequestStats();
+  const page = useStore(matchedStore);
+  const [refreshing, setRefreshing] = useState(false);
 
   /** The id a new rule will have, while the sheet to add it is open. */
   const [adding, setAdding] = useState<string | null>(null);
   const [editingRule, setEditingRule] = useState<Rule | null>(null);
 
-  const loading = rulesLoading || enabledLoading || tabLoading || statsLoading;
-
+  const loading = rulesLoading || enabledLoading || tabLoading;
   const currentHostname = hostnameOf(tab.url);
-  const currentOrg = orgOf(currentHostname);
+  const view = pageView(
+    isEnabled,
+    page.status === 'ready' ? page.value : page.status === 'error' ? 'failed' : 'loading',
+    rules,
+  );
 
-  // Rules for the current page's organisation: on app.lytics.com, rules like *.lytics.io
-  const relevantRules = currentOrg
-    ? rules.filter((rule) => patternOrgOf(patternOf(rule)) === currentOrg)
-    : [];
-  const relevantPatterns = relevantRules.map(patternOf);
-
-  // Active: relevant, enabled, and seen adding a header
-  const activeIds = activeRuleIds(stats);
-  const activeDisplayRules = relevantRules.filter((rule) => rule.enabled && activeIds.has(rule.id));
+  /** One call to Chrome per click: the click exempts it from Chrome's limit. */
+  const refresh = async () => {
+    setRefreshing(true);
+    await matchedStore.reload();
+    setRefreshing(false);
+  };
 
   const handleCopyToken = async (token: string) => {
     try {
@@ -69,22 +65,16 @@ export function App() {
           disabled={loading}
           onToggle={setEnabled}
         />
-
-        {/* This page, from the request stats until "This page" comes from Chrome */}
-        <ContextBar
-          tab={tab}
-          matchCount={relevantRules.length}
-          requestCount={countForPatterns(stats, relevantPatterns)}
-          lastSeen={lastSeenForPatterns(stats, relevantPatterns)}
-          isEnabled={isEnabled}
-          activeRulesCount={activeDisplayRules.length}
-          domains={domainsForPatterns(stats, relevantPatterns)}
-          loading={loading}
-        />
       </div>
 
       {/* Scrollable Content */}
       <div className="flex flex-1 flex-col overflow-y-auto">
+        <ThisPage
+          view={view}
+          refreshing={refreshing}
+          onRefresh={() => void refresh()}
+          onAddRule={() => setAdding(crypto.randomUUID())}
+        />
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <p className="text-sm text-muted-foreground">Loading...</p>

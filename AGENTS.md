@@ -35,8 +35,9 @@ same checks CI runs.
   quota). `utils/` holds pure functions; `utils/filters.ts` checks a filter and matches it to an address as
   Chrome does, held to Chrome by `tests/e2e/filters.spec.ts`.
 - `src/panel/`: the side panel (React). This is the UI users see. `stores/` holds what it follows from Chrome,
-  `utils/` its pure functions. `components/RuleSheet.tsx` adds and edits a rule; what it shows is worked out
-  in `utils/sheet.ts`.
+  `utils/` its pure functions. `components/RuleSheet.tsx` adds and edits a rule, `components/ThisPage.tsx`
+  shows what Chrome applied on the tab; what each shows is worked out in `utils/sheet.ts` and
+  `utils/thisPage.ts`.
 - `src/components/ui/`: shadcn components, `<Icon>`, and our own text field, radios and sheet. `src/shared/`: types and styles; `styles/tokens.css` holds
   every colour.
 - `tests/setup.ts`: the Chrome API mocks for unit tests. `tests/e2e/`: the end-to-end tests.
@@ -47,7 +48,8 @@ same checks CI runs.
   (`src/background/storage.ts`). At startup the worker copies 0.1.x's `auth_rules` and `extension_enabled`
   from `chrome.storage.sync` once, sets `migrated_v2`, and never writes sync. The panel sends one change per
   message, a rule in v2's shape (`src/background/changes.ts`); the worker gives a new rule its `chromeId` and
-  dates, and refuses a rule Chrome would refuse before saving it. Request stats live in `chrome.storage.local`.
+  dates, and refuses a rule Chrome would refuse before saving it. Nothing watches or counts requests: the
+  worker deletes 0.1.x's `request_stats` at startup.
 - **The panel follows storage** through stores (`src/panel/stores/`): each loads on its first subscriber,
   listens to Chrome's events, and is read with `useSyncExternalStore`, so two windows stay in step.
 - **Basic** is built by the extension: `Basic ` and the base64 of `username:password`, from UTF-8
