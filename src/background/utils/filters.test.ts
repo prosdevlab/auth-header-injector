@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFilter, matches } from './filters';
+import { checkFilter, covers, matches } from './filters';
 
 describe('checkFilter', () => {
   it.each(['a', '*a', '|a|', 'a|b', '^^', '||', '|', 'a b', '||a.com:8080/x^', '|https://a.com'])(
@@ -51,5 +51,14 @@ describe('matches', () => {
     ['||*a.com', 'https://a.com/', false],
   ])('%s on %s: %s', (filter, address, expected) => {
     expect(matches(filter, address)).toBe(expected);
+  });
+});
+
+describe('covers', () => {
+  it('matches a urlFilter as matches does, and a regexFilter as a regex, case ignored', () => {
+    expect(covers({ urlFilter: '||a.com^' }, 'https://api.a.com/')).toBe(true);
+    expect(covers({ regexFilter: '^https?://a\\.com/' }, 'https://A.com/x#frag')).toBe(true);
+    expect(covers({ regexFilter: '^https?://a\\.com/' }, 'https://api.a.com/')).toBe(false);
+    expect(covers({ regexFilter: '^https?://a\\.com/' }, 'not an address')).toBe(false);
   });
 });

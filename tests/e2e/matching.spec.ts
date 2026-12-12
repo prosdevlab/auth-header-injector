@@ -47,3 +47,22 @@ test('a Basic rule sends the base64 of username:password, from UTF-8', async ({
   await extension.add({ ...rule('basic', host, '123£'), scheme: 'Basic', username: 'test' });
   await expect.poll(() => extension.header(`http://${host}`)).toBe('Basic dGVzdDoxMjPCow==');
 });
+
+// Chrome's `||` covers a host and its subdomains; an exact site covers its host alone. Chrome sends
+// *.localhost to this computer, so a subdomain can be tried here.
+test('an exact site sends its token to that host only; without the flag, subdomains too', async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  const sub = `http://api.localhost:${echoPort}`;
+  await extension.add({ ...rule('exact', host, 'exact-token'), exact: true });
+  await expect.poll(() => extension.header(`http://${host}`)).toBe('Bearer exact-token');
+  await extension.settle();
+  expect(await extension.header(sub)).toBeNull();
+
+  await extension.add(rule('wide', host, 'wide-token'));
+  // On its host the exact rule wins; the subdomain gets the wider rule's token.
+  await expect.poll(() => extension.header(sub)).toBe('Bearer wide-token');
+  expect(await extension.header(`http://${host}`)).toBe('Bearer exact-token');
+});

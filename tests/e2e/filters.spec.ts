@@ -1,4 +1,6 @@
-import { checkFilter, matches } from '../../src/background/utils/filters';
+import { type Condition, conditionOf, whereOf } from '../../src/background/rules';
+import { checkFilter, covers } from '../../src/background/utils/filters';
+import type { Rule } from '../../src/shared/types';
 import { expect, test } from './fixtures';
 
 // The rule sheet tells people what Chrome will do with a filter before they save it: whether Chrome
@@ -48,7 +50,21 @@ test('checkFilter accepts and refuses the filters Chrome does', async ({ extensi
   expect(filters.map((f) => checkFilter(f) === undefined)).toEqual(accepted);
 });
 
-test('matches covers the addresses Chrome does', async ({ extension, echoPort }) => {
+/** The condition Chrome gets for an exact site rule typed as `pattern`. */
+const exactSite = (pattern: string): Condition =>
+  conditionOf({
+    ...whereOf(pattern),
+    exact: true,
+    id: 'x',
+    chromeId: 1,
+    scheme: 'Bearer',
+    token: 't',
+    enabled: true,
+    createdAt: 1,
+    updatedAt: 1,
+  } satisfies Rule);
+
+test('matches and exact sites cover the addresses Chrome does', async ({ extension, echoPort }) => {
   const host = `localhost:${echoPort}`;
   const filters = [
     `||${host}^`,
@@ -74,13 +90,28 @@ test('matches covers the addresses Chrome does', async ({ extension, echoPort })
     '/a/v1/users',
     '/admin?q=1',
   ];
-  const origins = [`http://${host}`, `http://127.0.0.1:${echoPort}`];
+  const conditions: Condition[] = [
+    ...filters.map((urlFilter) => ({ urlFilter })),
+    exactSite(host),
+    exactSite('localhost'),
+    exactSite(`${host}/admin`),
+    exactSite('localhost/api/'),
+    exactSite(`127.0.0.1:${echoPort}/x`),
+    exactSite(`LOCALHOST:${echoPort}/Admin`),
+    exactSite(`localhost:${echoPort}0`), // a longer port
+  ];
+  // Chrome sends *.localhost to this computer, so a subdomain can be tried here.
+  const origins = [
+    `http://${host}`,
+    `http://127.0.0.1:${echoPort}`,
+    `http://api.localhost:${echoPort}`,
+  ];
 
-  // One session rule per filter, each setting its own header, so one request shows every filter it matched.
+  // One session rule per condition, each setting its own header, so one request shows every one it matched.
   const panel = await extension.openPanel();
   await panel.evaluate(async (all) => {
     await chrome.declarativeNetRequest.updateSessionRules({
-      addRules: all.map((urlFilter, i) => ({
+      addRules: all.map((condition, i) => ({
         id: 1000 + i,
         priority: 1,
         action: {
@@ -94,21 +125,22 @@ test('matches covers the addresses Chrome does', async ({ extension, echoPort })
           ],
         },
         condition: {
-          urlFilter,
+          ...condition,
           resourceTypes: ['xmlhttprequest' as chrome.declarativeNetRequest.ResourceType],
         },
       })),
     });
-  }, filters);
+  }, conditions);
   await panel.close();
 
   for (const origin of origins) {
     const seen = await extension.headers(origin, paths);
     paths.forEach((path, p) => {
       const address = `${origin}${path}`;
-      filters.forEach((filter, f) => {
-        const chrome = seen[p]?.[`x-filter-${f}`] === '1';
-        expect.soft(matches(filter, address), `${filter} on ${address}`).toBe(chrome);
+      conditions.forEach((condition, c) => {
+        const chrome = seen[p]?.[`x-filter-${c}`] === '1';
+        const label = `${Object.values(condition)[0]} on ${address}`;
+        expect.soft(covers(condition, address), label).toBe(chrome);
       });
     });
   }
