@@ -10,6 +10,7 @@ import { createApply, type RebuildResult } from './apply';
 import { matchedOn } from './matched';
 import { type PanelChange, savePanelChange, toPanelRule } from './panelShape';
 import { getEnabled, getRules, migrate, setEnabled } from './storage';
+import { keepTileInStep } from './toolbar';
 import {
   extractHostname,
   findMatchingRule,
@@ -102,6 +103,9 @@ chrome.runtime.onInstalled.addListener(() => {
   void start();
 });
 void start();
+
+// The toolbar tile: blue when on, grey when off, set at every start and on every change to the switch.
+void keepTileInStep(chrome.action, local, chrome.storage.onChanged);
 
 chrome.storage.onChanged.addListener((changes, area) => {
   // v1's rules arriving late from Chrome sync: append the ones not already here. A no-op once copied.
