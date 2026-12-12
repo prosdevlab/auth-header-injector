@@ -5,7 +5,9 @@ import * as React from 'react';
 import { cn } from '@/shared/lib/utils';
 
 const labelVariants = cva(
-  'text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
+  // A flex box, not inline: Tailwind 4's space-y-* puts the space below each element, which an inline label
+  // ignores.
+  'flex items-center gap-2 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
 );
 
 const Label = React.forwardRef<

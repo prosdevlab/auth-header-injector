@@ -35,13 +35,11 @@ describe('tokens.css', () => {
     }
   });
 
-  it('has every role the Tailwind config names', () => {
-    const named = [...read('tailwind.config.ts').matchAll(/'([a-z]+(?:-[a-z]+)*)'/g)]
-      .map((m) => m[1] as string)
-      .filter(
-        (name) =>
-          light.has(name) || /^(on-|surface|outline|primary|error|success|warning)/.test(name),
-      );
+  it('has every role the Tailwind theme names', () => {
+    const named = [...read('src/shared/styles/globals.css').matchAll(/var\(--md-([a-z-]+)\)/g)].map(
+      (m) => m[1] as string,
+    );
+    expect(named.length).toBeGreaterThan(20);
     for (const name of named) expect(light.has(name), name).toBe(true);
   });
 });
