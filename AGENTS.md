@@ -38,8 +38,11 @@ same checks CI runs.
 
 ## How the extension works
 
-- **Rules** live in `chrome.storage.sync` as one `auth_rules` item; the on/off switch is `extension_enabled`.
-  Request stats live in `chrome.storage.local`.
+- **Rules** live in `chrome.storage.local` as one `rules_v2` item; the on/off switch is `enabled_v2`
+  (`src/background/storage.ts`). At startup the worker copies 0.1.x's `auth_rules` and `extension_enabled`
+  from `chrome.storage.sync` once, sets `migrated_v2`, and never writes sync. Today's panel still sends whole
+  lists in the old shape, converted in `src/background/panelShape.ts`. Request stats live in
+  `chrome.storage.local`.
 - **Headers** are added by `declarativeNetRequest` dynamic rules, one per enabled rule, on `xmlhttprequest` and
   `other` requests. `enable()` in the request interceptor reads the switch first: when it's off, it applies
   nothing, whatever called it.

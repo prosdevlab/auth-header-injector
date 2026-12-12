@@ -5,9 +5,9 @@
  * into HTTP requests based on URL patterns and auth rules.
  *
  * **Core functionality:**
- * - Reads auth rules from storage
+ * - Reads v2's rules from chrome.storage.local
  * - Creates dynamic Chrome rules for header injection
- * - Auto-updates when rules change
+ * - Applied by the worker after each change
  * - Handles 300 rule limit
  *
  * @example
@@ -17,13 +17,15 @@
  * sdk.use(requestInterceptorPlugin);
  * await sdk.init();
  *
- * // Interceptor auto-enables on init
- * // Updates automatically when storage changes
+ * // The worker applies the rules: after startup's migration, and after each change
+ * await sdk.interceptor.enable();
  * ```
  */
 
 import type { Plugin } from '@lytics/sdk-kit';
 import type { AuthRule, AuthScheme } from '../../shared/types';
+import { toPanelRule } from '../panelShape';
+import { getEnabled, getRules } from '../storage';
 import { calculateSpecificity, toUrlFilter } from '../utils/requestTracking';
 
 /**
@@ -135,23 +137,23 @@ export interface RequestInterceptorPlugin {
  * - `interceptor:limit-reached` - When hitting 300 rule limit
  *
  * **Dependencies:**
- * - Requires `storage` plugin (reads auth rules)
+ * - Reads v2's rules and switch from chrome.storage.local, through `storage.ts`
  * - Uses `matcher` plugin patterns (Chrome's urlFilter)
  *
  * **Design decisions:**
  * - `xmlhttprequest` resource type only (API calls)
  * - Rule IDs = array index + 1
- * - Auto-updates on storage changes
+ * - Applied by the worker, after the migration and after each change
  * - Rejects >300 rules with error
  * - `set` operation (replaces existing auth header)
  * - Priority based on pattern specificity (more specific = higher priority)
  *   When multiple rules match, the most specific pattern wins
  *
  * @param plugin - SDK Kit plugin capabilities
- * @param instance - SDK instance
+ * @param _instance - SDK instance (unused)
  * @param _config - SDK configuration (unused)
  */
-export function requestInterceptorPlugin(plugin: Plugin, instance: any, _config: any): void {
+export function requestInterceptorPlugin(plugin: Plugin, _instance: any, _config: any): void {
   // Set plugin namespace
   plugin.ns('interceptor');
 
@@ -168,15 +170,14 @@ export function requestInterceptorPlugin(plugin: Plugin, instance: any, _config:
         try {
           // Turned off: apply nothing, and remove what's applied. Every path that enables comes through here
           // (startup, a rule save, the switch), so this is the one place the switch has to be read.
-          // Unset means on, as in the message handlers.
-          const switchedOn: boolean | null = await instance.storage.get('extension_enabled');
-          if (switchedOn === false) {
+          // Unset means on.
+          if (!(await getEnabled(chrome.storage.local))) {
             await this.disable();
             return;
           }
 
-          // Get auth rules from storage
-          const authRules: AuthRule[] = (await instance.storage.get('auth_rules')) || [];
+          // v2's rules, from local storage, in the shape this plugin still builds from
+          const authRules: AuthRule[] = (await getRules(chrome.storage.local)).map(toPanelRule);
 
           // Filter to only enabled rules
           const enabledRules = authRules.filter((rule) => rule.enabled);
@@ -354,25 +355,5 @@ export function requestInterceptorPlugin(plugin: Plugin, instance: any, _config:
     },
   });
 
-  // Auto-enable on SDK ready
-  instance.on('sdk:ready', async () => {
-    console.log('[Request Interceptor] Ready');
-    try {
-      await instance.interceptor.enable();
-    } catch (error) {
-      console.error('[Request Interceptor] Failed to auto-enable:', error);
-    }
-  });
-
-  // Auto-update when storage changes
-  instance.on('storage:set', async (data: { key: string }) => {
-    if (data.key === 'auth_rules') {
-      console.log('[Request Interceptor] Auth rules changed, updating...');
-      try {
-        await instance.interceptor.updateRules();
-      } catch (error) {
-        console.error('[Request Interceptor] Failed to auto-update:', error);
-      }
-    }
-  });
+  // The worker enables it: after the migration at startup, and after each change, one at a time.
 }

@@ -1,0 +1,33 @@
+// A released build of the extension, as users installed it: the zip from its GitHub release, checked
+// against a pinned SHA-256 and unpacked once into node_modules/.cache.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const RELEASES: Record<string, string> = {
+  '0.1.3': '69d1442e0af93fb9435d59d7f73a98d8d946def67a63a0f464ae97df81dd55fa',
+};
+
+/** The unpacked folder of a released version, downloaded on first use. */
+export async function releasedBuild(version: string): Promise<string> {
+  const sha256 = RELEASES[version];
+  if (!sha256) throw new Error(`No pinned checksum for release ${version}`);
+  const folder = resolve('node_modules/.cache/auth-hi-e2e', version);
+  if (existsSync(join(folder, 'manifest.json'))) return folder;
+
+  const url = `https://github.com/prosdevlab/auth-header-injector/releases/download/v${version}/auth-hi-${version}.zip`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Downloading ${url}: HTTP ${response.status}`);
+  const zip = Buffer.from(await response.arrayBuffer());
+  const actual = createHash('sha256').update(zip).digest('hex');
+  if (actual !== sha256) throw new Error(`Release ${version} has SHA-256 ${actual}, not ${sha256}`);
+
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  const file = `${folder}.zip`;
+  writeFileSync(file, zip);
+  execFileSync('unzip', ['-q', file, '-d', folder]);
+  rmSync(file);
+  return folder;
+}
