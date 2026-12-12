@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AuthRule } from '@/shared/types';
 import { ContextBar } from './components/ContextBar';
+import { PanelFooter } from './components/PanelFooter';
 import { PanelHeader } from './components/PanelHeader';
 import { RuleForm } from './components/RuleForm';
 import { RulesList } from './components/RulesList';
@@ -119,7 +120,7 @@ export function App() {
       </div>
 
       {/* Scrollable Content */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex flex-1 flex-col overflow-y-auto">
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <p className="text-sm text-muted-foreground">Loading...</p>
@@ -137,6 +138,7 @@ export function App() {
             onCopyToken={handleCopyToken}
           />
         )}
+        <PanelFooter />
       </div>
 
       {/* Add Rule Dialog */}
