@@ -4,7 +4,14 @@
  */
 
 import type { RuleInput, TieAnswer } from '@/background/changes';
-import { byPrecedence, conditionOf, findTies, patternOf, urlFilterOf } from '@/background/rules';
+import {
+  byPrecedence,
+  conditionOf,
+  findTies,
+  patternOf,
+  specificityOf,
+  urlFilterOf,
+} from '@/background/rules';
 import { checkFilter, covers } from '@/background/utils/filters';
 import type { AuthScheme, Rule } from '@/shared/types';
 
@@ -229,7 +236,15 @@ const whereErrors = (draft: Draft) => {
 export type TryResult =
   | { kind: 'yes'; text: string }
   | { kind: 'no'; text: string }
-  | { kind: 'other'; text: string }
+  | {
+      kind: 'other';
+      /** The rule whose header the address gets: its label, or its pattern without one. */
+      name: string;
+      /** The rule's pattern, under the name, when the name is its label. */
+      pattern?: string;
+      /** Why Chrome uses that rule here. */
+      reason: string;
+    }
   | { kind: 'fix'; text: string };
 
 /**
@@ -270,7 +285,23 @@ export const tryAddress = (
     .sort(byPrecedence)[0];
   if (!winner || winner.id === mine.id)
     return { kind: 'yes', text: 'This address would get the header' };
-  return { kind: 'other', text: `${nameOf(winner)} wins here, so its header is sent instead` };
+  return {
+    kind: 'other',
+    name: nameOf(winner),
+    ...(winner.label ? { pattern: patternOf(winner) } : {}),
+    reason: whyFirst(winner, mine),
+  };
+};
+
+/**
+ * Why Chrome uses `first` over `second` where both match, in the order `byPrecedence` decides: the more
+ * specific rule, a tie's answer, the longer pattern, the older rule.
+ */
+export const whyFirst = (first: Rule, second: Rule): string => {
+  if (specificityOf(first) !== specificityOf(second)) return 'more specific';
+  if ((first.order ?? 0) !== (second.order ?? 0)) return 'chosen when both match';
+  if (patternOf(first).length !== patternOf(second).length) return 'the longer pattern';
+  return 'the older rule';
 };
 
 /** Every rule with the draft among them, the tie answered as the draft answers it. */

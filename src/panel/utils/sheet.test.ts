@@ -16,6 +16,7 @@ import {
   toDraft,
   toRuleInput,
   tryAddress,
+  whyFirst,
 } from './sheet';
 
 const draft = (extra: Partial<Draft> = {}): Draft => ({
@@ -198,7 +199,9 @@ describe('tryAddress', () => {
     const narrower = stored('users', { label: 'Users API', path: '/v1', exact: true });
     expect(tryAddress(draft(), [narrower], at)).toEqual({
       kind: 'other',
-      text: 'Users API wins here, so its header is sent instead',
+      name: 'Users API',
+      pattern: 'api.example.com/v1',
+      reason: 'more specific',
     });
     expect(tryAddress(draft(), [{ ...narrower, enabled: false }], at)?.kind).toBe('yes');
   });
@@ -279,5 +282,31 @@ describe('sheetReducer', () => {
   it('shows field problems only once Save was pressed', () => {
     expect(editing.tried).toBe(false);
     expect(run(editing, { type: 'tried' }).tried).toBe(true);
+  });
+});
+
+describe('whyFirst', () => {
+  const at = 'https://api.example.com/v1/me';
+
+  it('names a rule without a label by its pattern, with no pattern line', () => {
+    const unnamed = stored('u', { path: '/v1', exact: true });
+    expect(tryAddress(draft(), [unnamed], at)).toEqual({
+      kind: 'other',
+      name: 'api.example.com/v1',
+      reason: 'more specific',
+    });
+  });
+
+  it.each([
+    ['more specific', stored('a', { path: '/v1' }), stored('b')],
+    ['chosen when both match', stored('a', { order: 1 }), stored('b', { createdAt: 0 })],
+    [
+      'the longer pattern',
+      stored('a', { site: 'example.com', path: '/v1' }),
+      stored('b', { createdAt: 0 }),
+    ],
+    ['the older rule', stored('a', { createdAt: 0 }), stored('b', { createdAt: 5 })],
+  ])('says %s, in the order Chrome decides', (reason, first, second) => {
+    expect(whyFirst(first, second)).toBe(reason);
   });
 });
