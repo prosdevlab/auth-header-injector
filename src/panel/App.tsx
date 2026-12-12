@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import type { AuthRule } from '@/shared/types';
 import { ContextBar } from './components/ContextBar';
+import { PanelHeader } from './components/PanelHeader';
 import { RuleForm } from './components/RuleForm';
 import { RulesList } from './components/RulesList';
 import { useAuthRules } from './hooks/useAuthRules';
@@ -18,7 +17,6 @@ export function App() {
     getActiveRuleIds,
     getCountForRules,
     getLastSeenForRules,
-    getCountForRule,
     getDomainsForRules,
     loading: statsLoading,
   } = useRequestStats();
@@ -98,34 +96,27 @@ export function App() {
 
   return (
     <div className="h-screen flex flex-col bg-background">
-      {/* Header (Sticky) */}
-      <div className="sticky top-0 z-20 border-b border-border bg-card/50 backdrop-blur-xs">
-        <div className="flex items-center justify-between px-4 py-4">
-          <div className="flex items-center gap-2">
-            <Label htmlFor="extension-enabled" className="cursor-pointer text-sm font-medium">
-              Enable extension
-            </Label>
-            <Switch
-              id="extension-enabled"
-              checked={isEnabled}
-              onCheckedChange={setEnabled}
-              disabled={loading}
-            />
-          </div>
-        </div>
-      </div>
+      <div className="sticky top-0 z-20">
+        <PanelHeader
+          on={isEnabled}
+          enabledRules={rules.filter((rule) => rule.enabled).length}
+          allRules={rules.length}
+          disabled={loading}
+          onToggle={setEnabled}
+        />
 
-      {/* Context Bar (Sticky) - Shows active rules for current page */}
-      <ContextBar
-        tab={tab}
-        matchCount={relevantRules.length}
-        requestCount={pageRequestCount}
-        lastSeen={lastSeenTimestamp}
-        isEnabled={isEnabled}
-        activeRulesCount={activeDisplayRules.length}
-        domains={domainStats}
-        loading={loading}
-      />
+        {/* This page, from the request stats until "This page" comes from Chrome */}
+        <ContextBar
+          tab={tab}
+          matchCount={relevantRules.length}
+          requestCount={pageRequestCount}
+          lastSeen={lastSeenTimestamp}
+          isEnabled={isEnabled}
+          activeRulesCount={activeDisplayRules.length}
+          domains={domainStats}
+          loading={loading}
+        />
+      </div>
 
       {/* Scrollable Content */}
       <div className="flex-1 overflow-y-auto">
@@ -136,11 +127,9 @@ export function App() {
         ) : (
           <RulesList
             rules={rules}
-            matchedRules={activeDisplayRules}
             isEnabled={isEnabled}
             isRestricted={tab.isRestricted}
             currentHostname={currentHostname}
-            getCountForRule={getCountForRule}
             onAddRule={() => setIsFormOpen(true)}
             onEditRule={(rule) => setEditingRule(rule)}
             onDeleteRule={deleteRule}

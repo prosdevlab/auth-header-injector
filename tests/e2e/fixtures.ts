@@ -44,6 +44,8 @@ export interface Extension {
    * Chrome applied on that tab, while it is still open.
    */
   matched(origin: string, path?: string): Promise<{ success: boolean; data?: unknown }>;
+  /** Opens the side panel's page in a tab `width` pixels wide. Close it when done. */
+  openPanel(width?: number): Promise<Page>;
   /** Quits the browser and starts it again on the same profile: the extension's startup code runs again. */
   restart(): Promise<void>;
   /** Waits for the extension to apply a change, before checking that something did not happen. */
@@ -170,6 +172,12 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
         );
         await page.close();
         return reply;
+      },
+      async openPanel(width = 360) {
+        const panel = await context.newPage();
+        await panel.setViewportSize({ width, height: 700 });
+        await panel.goto(`chrome-extension://${id}/src/panel/index.html`);
+        return panel;
       },
       async restart() {
         await close();
