@@ -6,12 +6,15 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
+    // TypeScript 6+ includes no @types packages unless they are listed
+    "types": ["chrome", "vite/client"],
 
     // Emit
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
     "outDir": "./dist",
+    "rootDir": "./src",
     "removeComments": false,
 
     // Type Checking
@@ -37,7 +40,6 @@
     "resolveJsonModule": true,
 
     // Path Mapping
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     }
