@@ -1,37 +1,24 @@
 /**
  * Auth Header Injector - Background Service Worker
  *
- * Initializes SDK Kit with all plugins and manages header injection.
+ * Initializes SDK Kit with all plugins and manages header injection. Rules and the switch live in
+ * chrome.storage.local (storage.ts), copied once from v1's chrome.storage.sync.
  */
 
 import { SDK } from '@lytics/sdk-kit';
-import type { AuthRule } from '@/shared/types';
+import { type AuthRule, type Rule, STORAGE_KEYS, STORAGE_KEYS_V2 } from '@/shared/types';
+import { fromPanelRules, toPanelRule } from './panelShape';
 import { chromeStoragePlugin } from './plugins/chromeStorage';
 import { patternMatcherPlugin } from './plugins/patternMatcher';
 import { requestInterceptorPlugin } from './plugins/requestInterceptor';
+import { getEnabled, getNextChromeId, getRules, migrate, setEnabled, setRules } from './storage';
 import {
   extractHostname,
   findMatchingRule,
   type RequestStatsMap,
   updateStats,
 } from './utils/requestTracking';
-
-/**
- * Migrate existing rules to include scheme field (defaults to 'Bearer')
- * This ensures backward compatibility with rules created before scheme support
- *
- * @param rules - Array of auth rules to migrate
- * @returns Migrated rules with scheme field
- */
-export function migrateRules(rules: AuthRule[]): AuthRule[] {
-  return rules.map((rule) => {
-    // If rule doesn't have scheme, add default 'Bearer'
-    if (!rule.scheme) {
-      return { ...rule, scheme: 'Bearer' };
-    }
-    return rule;
-  });
-}
+import { createQueue, once } from './utils/serial';
 
 console.log('[Auth Header Injector] Initializing...');
 
@@ -82,21 +69,71 @@ let writeTimeout: ReturnType<typeof setTimeout> | null = null;
 // Recent request URLs to debounce duplicates (cleared after 1s)
 const recentRequests = new Set<string>();
 
-// Initialize SDK
-(async () => {
-  await sdk.init();
+// ============================================================================
+// STARTUP, AND ONE CHANGE AT A TIME
+// ============================================================================
 
-  // Initialize rule cache after SDK is ready
-  const sdkInstance = sdk as any;
-  cachedRules = (await sdkInstance.storage.get('auth_rules')) || [];
-})();
+const local = chrome.storage.local;
+const sync = chrome.storage.sync;
+
+/** Every write to v2's storage, and every rebuild of Chrome's rules, runs here, one after another. */
+const serial = createQueue();
+
+/** Rebuilds Chrome's rules from storage; with the switch off, removes them all. */
+async function apply(): Promise<void> {
+  await (sdk as any).interceptor.enable();
+}
+
+/** As `apply`, where a failure is only logged, and the next change tries again. */
+async function applyOrLog(): Promise<void> {
+  try {
+    await apply();
+  } catch (error) {
+    console.error('[Auth Header Injector] Applying rules failed:', error);
+  }
+}
 
 /**
- * Update the rule cache when storage changes
+ * Copies v1's rules from sync if they haven't been, then applies the rules. A failed copy leaves no
+ * marker, so the next start, or the next change to sync, tries again.
  */
+async function migrateAndApply(): Promise<void> {
+  try {
+    const { copied } = await migrate(local, sync);
+    if (copied > 0) console.log(`[Auth Header Injector] Copied ${copied} rule(s) from sync`);
+  } catch (error) {
+    console.error('[Auth Header Injector] Copying rules from sync failed:', error);
+  }
+  await applyOrLog();
+}
+
+/**
+ * Startup: the worker's top-level code and runtime.onInstalled both come here, so the copy runs at most
+ * once per worker. Every message handler waits for it.
+ */
+const start = once(async () => {
+  await sdk.init();
+  await serial(migrateAndApply);
+  cachedRules = (await getRules(local)).map(toPanelRule);
+});
+
+chrome.runtime.onInstalled.addListener(() => {
+  void start();
+});
+void start();
+
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'sync' && changes.auth_rules) {
-    cachedRules = (changes.auth_rules.newValue as AuthRule[] | undefined) || [];
+  // v1's rules arriving late from Chrome sync: append the ones not already here. A no-op once copied.
+  if (area === 'sync' && changes[STORAGE_KEYS.RULES]) {
+    start()
+      .then(() => serial(migrateAndApply))
+      .catch((error) => console.error('[Auth Header Injector] Late copy failed:', error));
+  }
+  // Keep the stats cache in step with v2's rules
+  const v2Rules = area === 'local' ? changes[STORAGE_KEYS_V2.RULES] : undefined;
+  if (v2Rules) {
+    const rules = (v2Rules.newValue as Rule[] | undefined) ?? [];
+    cachedRules = rules.map(toPanelRule);
     console.log('[Request Tracker] Rule cache updated:', cachedRules.length, 'rules');
   }
 });
@@ -189,62 +226,52 @@ chrome.action.onClicked.addListener(async (tab) => {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     try {
-      const sdkInstance = sdk as any; // Access SDK instance with dynamic methods
+      await start();
 
       switch (message.type) {
         case 'GET_RULES': {
-          const rules: AuthRule[] | null = await sdkInstance.storage.get('auth_rules');
-          const migratedRules = migrateRules(rules || []);
-          // Save migrated rules back if migration occurred
-          const needsMigration = migratedRules.some(
-            (rule, index) => rule.scheme !== rules?.[index]?.scheme,
-          );
-          if (needsMigration && rules) {
-            await sdkInstance.storage.set('auth_rules', migratedRules);
-          }
-          sendResponse({ success: true, data: migratedRules });
+          const rules = await getRules(local);
+          sendResponse({ success: true, data: rules.map(toPanelRule) });
           break;
         }
 
         case 'SET_RULES': {
-          const rules = message.data as AuthRule[];
-          const migratedRules = migrateRules(rules);
-          await sdkInstance.storage.set('auth_rules', migratedRules);
+          const panelRules = message.data as AuthRule[];
+          await serial(async () => {
+            const converted = fromPanelRules(
+              panelRules,
+              await getRules(local),
+              await getNextChromeId(local),
+            );
+            await setRules(local, converted.rules, converted.nextChromeId);
+            await applyOrLog(); // as before: a save succeeds even if Chrome refuses the rules
+          });
           sendResponse({ success: true });
           break;
         }
 
         case 'GET_ENABLED': {
-          const enabled: boolean | null = await sdkInstance.storage.get('extension_enabled');
-          sendResponse({ success: true, data: enabled ?? true }); // Default to enabled
+          sendResponse({ success: true, data: await getEnabled(local) });
           break;
         }
 
         case 'SET_ENABLED': {
           const enabled = message.data as boolean;
-          await sdkInstance.storage.set('extension_enabled', enabled);
-
-          // Enable/disable interceptor based on setting
-          if (enabled) {
-            await sdkInstance.interceptor.enable();
-          } else {
-            await sdkInstance.interceptor.disable();
-          }
-
+          await serial(async () => {
+            await setEnabled(local, enabled);
+            await apply(); // off removes every rule; a failure reaches the panel, as before
+          });
           sendResponse({ success: true });
           break;
         }
 
         case 'GET_STATUS': {
-          const enabled: boolean | null = await sdkInstance.storage.get('extension_enabled');
-          const rules: AuthRule[] | null = await sdkInstance.storage.get('auth_rules');
-          const activeRules = rules?.filter((r: AuthRule) => r.enabled).length || 0;
-
+          const rules = await getRules(local);
           sendResponse({
             success: true,
             data: {
-              enabled: enabled ?? true,
-              ruleCount: activeRules,
+              enabled: await getEnabled(local),
+              ruleCount: rules.filter((rule) => rule.enabled).length,
             },
           });
           break;

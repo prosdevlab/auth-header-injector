@@ -2,7 +2,22 @@ import { SDK } from '@lytics/sdk-kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chromeStoragePlugin } from '@/background/plugins/chromeStorage';
 import { requestInterceptorPlugin } from '@/background/plugins/requestInterceptor';
+import { fromV1 } from '@/background/storage';
 import type { AuthRule } from '@/shared/types';
+
+/** Local storage holding `rules`, in v2's shape, and the switch when given. */
+function holding(rules: AuthRule[], enabled?: boolean) {
+  const values: Record<string, unknown> = { rules_v2: rules.map((rule, i) => fromV1(rule, i + 1)) };
+  if (enabled !== undefined) values.enabled_v2 = enabled;
+  (vi.mocked(chrome.storage.local.get) as any).mockImplementation(async (keys: string | string[]) =>
+    Object.fromEntries(
+      [keys]
+        .flat()
+        .filter((key) => key in values)
+        .map((key) => [key, values[key]]),
+    ),
+  );
+}
 
 describe('Request Interceptor Plugin', () => {
   let sdk: SDK;
@@ -41,7 +56,7 @@ describe('Request Interceptor Plugin', () => {
         },
       ];
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -75,7 +90,7 @@ describe('Request Interceptor Plugin', () => {
         },
       ];
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -99,7 +114,7 @@ describe('Request Interceptor Plugin', () => {
         },
       ];
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -123,7 +138,7 @@ describe('Request Interceptor Plugin', () => {
         },
       ];
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -167,7 +182,7 @@ describe('Request Interceptor Plugin', () => {
         },
       ];
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -214,7 +229,7 @@ describe('Request Interceptor Plugin', () => {
         },
       ];
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -270,7 +285,7 @@ describe('Request Interceptor Plugin', () => {
         },
       ];
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -313,7 +328,7 @@ describe('Request Interceptor Plugin', () => {
         }, // Disabled
       ];
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -338,7 +353,7 @@ describe('Request Interceptor Plugin', () => {
         },
       ];
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -351,7 +366,7 @@ describe('Request Interceptor Plugin', () => {
     });
 
     it('should handle empty rules', async () => {
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: [] });
+      holding([]);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -373,14 +388,14 @@ describe('Request Interceptor Plugin', () => {
         updatedAt: Date.now(),
       }));
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
 
       await expect((sdk as any).interceptor.enable()).rejects.toThrow('Too many rules (301/300)');
     });
 
     it('should emit interceptor:error on failure', async () => {
       const error = new Error('Chrome API error');
-      vi.mocked(chrome.storage.sync.get).mockRejectedValue(error);
+      vi.mocked(chrome.storage.local.get).mockRejectedValue(error);
 
       const errorSpy = vi.fn();
       sdk.on('interceptor:error', errorSpy);
@@ -437,7 +452,7 @@ describe('Request Interceptor Plugin', () => {
         },
       ];
 
-      (vi.mocked(chrome.storage.sync.get) as any).mockResolvedValue({ auth_rules: mockRules });
+      holding(mockRules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       (vi.mocked(chrome.declarativeNetRequest.updateDynamicRules) as any).mockResolvedValue();
 
@@ -509,12 +524,9 @@ describe('Request Interceptor Plugin', () => {
       updatedAt: Date.now(),
     };
 
-    /** Storage holding `values`, read per key the way chrome.storage.sync.get(key) answers. */
-    function storageWith(values: Record<string, unknown>) {
-      (vi.mocked(chrome.storage.sync.get) as any).mockImplementation(async (key: string) =>
-        key in values ? { [key]: values[key] } : {},
-      );
-      (vi.mocked(chrome.storage.sync.set) as any).mockResolvedValue(undefined);
+    /** Storage holding the rules and switch, and one rule already applied. */
+    function storageWith(values: { auth_rules: AuthRule[]; extension_enabled?: boolean }) {
+      holding(values.auth_rules, values.extension_enabled);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([
         { id: 1 },
       ]);
@@ -529,37 +541,23 @@ describe('Request Interceptor Plugin', () => {
         .mocked(chrome.declarativeNetRequest.updateDynamicRules)
         .mock.calls.flatMap(([update]) => update?.addRules ?? []);
 
-    it('applies no rules when the service worker starts', async () => {
-      vi.clearAllMocks();
+    // The worker applies the rules at startup, after a save and when the switch changes, always through
+    // enable() or updateRules().
+    it.each([
+      ['enable', () => (sdk as any).interceptor.enable()],
+      ['updateRules', () => (sdk as any).interceptor.updateRules()],
+    ])('applies no rules through %s, and removes those applied', async (_label, applyRules) => {
       storageWith({ auth_rules: [rule], extension_enabled: false });
-      const started = new SDK({ name: 'test-sdk' });
-      started.use(chromeStoragePlugin).use(requestInterceptorPlugin);
-      await started.init();
+      vi.mocked(chrome.declarativeNetRequest.updateDynamicRules).mockClear();
 
-      // The plugin enables on sdk:ready without awaiting: wait until it has run.
-      await vi.waitFor(() =>
-        expect(chrome.declarativeNetRequest.updateDynamicRules).toHaveBeenCalled(),
-      );
+      await applyRules();
+
       expect(added()).toEqual([]);
       expect(
         vi.mocked(chrome.declarativeNetRequest.updateDynamicRules).mock.calls.at(-1)?.[0],
       ).toEqual({
         removeRuleIds: [1],
       });
-    });
-
-    it('applies no rules when a rule is saved', async () => {
-      storageWith({ auth_rules: [rule], extension_enabled: false });
-      vi.mocked(chrome.declarativeNetRequest.updateDynamicRules).mockClear();
-
-      await (sdk as any).storage.set('auth_rules', [rule]);
-
-      await vi.waitFor(() =>
-        expect(chrome.declarativeNetRequest.updateDynamicRules).toHaveBeenCalled(),
-      );
-      // Give updateRules' disable-then-enable time to finish.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(added()).toEqual([]);
     });
 
     it.each([
@@ -592,9 +590,7 @@ describe('Request Interceptor Plugin', () => {
     });
 
     async function prioritiesFor(rules: AuthRule[]) {
-      (vi.mocked(chrome.storage.sync.get) as any).mockImplementation(async (key: string) =>
-        key === 'auth_rules' ? { auth_rules: rules } : {},
-      );
+      holding(rules);
       (vi.mocked(chrome.declarativeNetRequest.getDynamicRules) as any).mockResolvedValue([]);
       vi.mocked(chrome.declarativeNetRequest.updateDynamicRules).mockClear();
       await (sdk as any).interceptor.enable();

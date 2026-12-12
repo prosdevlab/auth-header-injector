@@ -8,7 +8,7 @@
 export type AuthScheme = 'Bearer' | 'Raw' | 'Basic';
 
 /**
- * Configuration for a single auth rule
+ * A rule as v1 stored it in chrome.storage.sync, and as today's panel still shows and sends it.
  */
 export interface AuthRule {
   id: string;
@@ -22,11 +22,43 @@ export interface AuthRule {
 }
 
 /**
- * Storage keys used by the extension
+ * v1's keys, in chrome.storage.sync. Read only by the migration: v2 never writes them.
  */
 export const STORAGE_KEYS = {
   RULES: 'auth_rules',
   ENABLED: 'extension_enabled',
+} as const;
+
+/**
+ * A rule as v2 stores it, in chrome.storage.local.
+ *
+ * A rule names either a `site` (a host, optionally with a leading `*.`) and an optional `path`, or a raw
+ * `filter`; a rule with a `filter` has an empty `site`. `chromeId` is given once, from a counter, and never
+ * reused.
+ */
+export interface Rule {
+  id: string;
+  chromeId: number;
+  label?: string;
+  site: string;
+  path?: string;
+  filter?: string;
+  scheme: AuthScheme;
+  token: string;
+  username?: string;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * v2's keys, in chrome.storage.local.
+ */
+export const STORAGE_KEYS_V2 = {
+  RULES: 'rules_v2',
+  ENABLED: 'enabled_v2',
+  MIGRATED: 'migrated_v2',
+  NEXT_CHROME_ID: 'next_chrome_id_v2',
 } as const;
 
 /**

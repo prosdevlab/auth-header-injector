@@ -1,12 +1,19 @@
 // The built extension in Playwright's Chromium, and a local server that echoes back the Authorization
 // header each request carried. Pattern from https://playwright.dev/docs/chrome-extensions.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { type BrowserContext, test as base, chromium } from '@playwright/test';
+import {
+  type BrowserContext,
+  test as base,
+  chromium,
+  type Page,
+  type Worker,
+} from '@playwright/test';
 import type { AuthRule } from '../../src/shared/types';
+import { releasedBuild } from './release';
 
 /** The built extension to test: `dist` by default, or an unpacked release zip (RELEASING.md). */
 const EXTENSION = resolve(process.env.AUTH_HI_EXTENSION ?? 'dist');
@@ -17,7 +24,10 @@ const SETTLE_MS = 1500;
 type Message =
   | { type: 'SET_RULES'; data: AuthRule[] }
   | { type: 'SET_ENABLED'; data: boolean }
-  | { type: 'GET_ENABLED' };
+  | { type: 'GET_ENABLED' }
+  | { type: 'GET_RULES' };
+
+type Area = 'local' | 'sync';
 
 export interface Extension {
   /** Sends a message the way the side panel does, from one of the extension's own pages. */
@@ -28,6 +38,20 @@ export interface Extension {
   restart(): Promise<void>;
   /** Waits for the extension to apply a change, before checking that something did not happen. */
   settle(): Promise<void>;
+  /** Reads the extension's own storage, from its service worker. */
+  read(area: Area, keys: string[]): Promise<Record<string, unknown>>;
+  /** Writes the extension's own storage, from its service worker. */
+  write(area: Area, items: Record<string, unknown>): Promise<void>;
+  /**
+   * Quits the browser, replaces the loaded extension's files with this build's, and starts it again on
+   * the same profile: an update that keeps the extension's id and its storage. Needs `startFrom`.
+   */
+  update(): Promise<void>;
+}
+
+interface Options {
+  /** A released version to install first, such as '0.1.3', instead of this build. */
+  startFrom: string | undefined;
 }
 
 export const rule = (id: string, pattern: string, token: string): AuthRule => ({
@@ -40,7 +64,9 @@ export const rule = (id: string, pattern: string, token: string): AuthRule => ({
   updatedAt: Date.now(),
 });
 
-export const test = base.extend<{ extension: Extension }, { echoPort: number }>({
+export const test = base.extend<{ extension: Extension } & Options, { echoPort: number }>({
+  startFrom: [undefined, { option: true }],
+
   echoPort: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
     async ({}, use) => {
@@ -60,21 +86,25 @@ export const test = base.extend<{ extension: Extension }, { echoPort: number }>(
     { scope: 'worker' },
   ],
 
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
-  extension: async ({}, use, testInfo) => {
+  extension: async ({ startFrom }, use, testInfo) => {
     const profile = mkdtempSync(join(tmpdir(), 'auth-hi-e2e-'));
+    // The folder Chrome loads. Starting from a release, it is a copy, so that an update can swap its files
+    // in place: an unpacked extension's id comes from its folder.
+    const loaded = startFrom ? mkdtempSync(join(tmpdir(), 'auth-hi-extension-')) : EXTENSION;
+    if (startFrom) cpSync(await releasedBuild(startFrom), loaded, { recursive: true });
     let sessions = 0;
     let context: BrowserContext;
+    let worker: Worker;
     let id = '';
 
     const launch = async () => {
       context = await chromium.launchPersistentContext(profile, {
         channel: 'chromium',
         headless: true,
-        args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+        args: [`--disable-extensions-except=${loaded}`, `--load-extension=${loaded}`],
       });
       await context.tracing.start({ screenshots: true, snapshots: true });
-      const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+      worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
       id = new URL(worker.url()).host;
     };
     // Each browser session leaves a trace; the config keeps them only for failed tests.
@@ -84,15 +114,19 @@ export const test = base.extend<{ extension: Extension }, { echoPort: number }>(
       await context.close();
     };
 
+    /** Runs `fn` with one of the extension's own pages open, as the side panel would be. */
+    const inPanel = async <R>(fn: (panel: Page) => Promise<R>): Promise<R> => {
+      const panel = await context.newPage();
+      await panel.goto(`chrome-extension://${id}/src/panel/index.html`);
+      const result = await fn(panel);
+      await panel.close();
+      return result;
+    };
+
     await launch();
     await use({
-      async send(message) {
-        const panel = await context.newPage();
-        await panel.goto(`chrome-extension://${id}/src/panel/index.html`);
-        const reply = await panel.evaluate((m) => chrome.runtime.sendMessage(m), message);
-        await panel.close();
-        return reply;
-      },
+      send: (message) =>
+        inPanel((panel) => panel.evaluate((m) => chrome.runtime.sendMessage(m), message)),
       async header(origin, path = '/echo') {
         const page = await context.newPage();
         await page.goto(`${origin}/`);
@@ -110,9 +144,30 @@ export const test = base.extend<{ extension: Extension }, { echoPort: number }>(
       async settle() {
         await new Promise((done) => setTimeout(done, SETTLE_MS));
       },
+      // Through the service worker, not the panel: opening a 0.1.x panel rewrites its rules.
+      read: (area, keys) =>
+        worker.evaluate(([a, k]) => chrome.storage[a].get(k), [area, keys] as const),
+      write: (area, items) =>
+        worker.evaluate(([a, i]) => chrome.storage[a].set(i), [area, items] as const),
+      async update() {
+        if (!startFrom) throw new Error('update() needs a test that sets startFrom');
+        await close();
+        rmSync(loaded, { recursive: true, force: true });
+        cpSync(EXTENSION, loaded, { recursive: true });
+        // A store update registers the new service worker. Chrome keeps running the registered one for an
+        // unpacked extension whose files changed, so the registrations go; storage and applied rules stay.
+        rmSync(join(profile, 'Default', 'Service Worker'), { recursive: true, force: true });
+        // A store update always carries a higher version. Until release, this build has the old number.
+        const manifest = join(loaded, 'manifest.json');
+        const parsed = JSON.parse(readFileSync(manifest, 'utf8'));
+        if (parsed.version === startFrom) parsed.version = `${startFrom}.1`;
+        writeFileSync(manifest, JSON.stringify(parsed));
+        await launch();
+      },
     });
     await close();
     rmSync(profile, { recursive: true, force: true });
+    if (startFrom) rmSync(loaded, { recursive: true, force: true });
   },
 });
 

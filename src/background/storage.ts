@@ -1,0 +1,127 @@
+/**
+ * v2's storage: rules and the switch in chrome.storage.local, and the one-time copy of v1's rules from
+ * chrome.storage.sync.
+ *
+ * Takes the storage areas as arguments and imports nothing from Chrome or the panel.
+ */
+
+import { type AuthRule, STORAGE_KEYS_V2 as KEYS, type Rule, STORAGE_KEYS } from '../shared/types';
+import { readHostPattern } from './utils/requestTracking';
+
+/** The part of a chrome.storage area this module uses. */
+export interface StorageArea {
+  get(keys: string | string[]): Promise<Record<string, unknown>>;
+  set(items: Record<string, unknown>): Promise<void>;
+}
+
+export async function getRules(local: StorageArea): Promise<Rule[]> {
+  const result = await local.get(KEYS.RULES);
+  return (result[KEYS.RULES] as Rule[] | undefined) ?? [];
+}
+
+/** Writes the rules and, when given, the chromeId counter, in one call. */
+export async function setRules(
+  local: StorageArea,
+  rules: Rule[],
+  nextChromeId?: number,
+): Promise<void> {
+  await local.set(
+    nextChromeId === undefined
+      ? { [KEYS.RULES]: rules }
+      : { [KEYS.RULES]: rules, [KEYS.NEXT_CHROME_ID]: nextChromeId },
+  );
+}
+
+/** The switch. Never set means on. */
+export async function getEnabled(local: StorageArea): Promise<boolean> {
+  const result = await local.get(KEYS.ENABLED);
+  return result[KEYS.ENABLED] !== false;
+}
+
+export async function setEnabled(local: StorageArea, enabled: boolean): Promise<void> {
+  await local.set({ [KEYS.ENABLED]: enabled });
+}
+
+/** The next unused chromeId: the stored counter, and never one an existing rule holds. */
+export async function getNextChromeId(local: StorageArea): Promise<number> {
+  const result = await local.get([KEYS.NEXT_CHROME_ID, KEYS.RULES]);
+  const rules = (result[KEYS.RULES] as Rule[] | undefined) ?? [];
+  return nextChromeId(result[KEYS.NEXT_CHROME_ID], rules);
+}
+
+function nextChromeId(stored: unknown, rules: Rule[]): number {
+  const counter = typeof stored === 'number' ? stored : 1;
+  return Math.max(counter, ...rules.map((rule) => rule.chromeId + 1));
+}
+
+/**
+ * A v1 rule in v2's shape. A pattern that starts with a plain host becomes `site` and `path`; anything
+ * else is kept whole in `filter`. Either way the rule matches what it matched before, and a rule with no
+ * scheme stays Bearer.
+ */
+export function fromV1(rule: AuthRule, chromeId: number): Rule {
+  const host = readHostPattern(rule.pattern);
+  const where = host ?? { site: '', filter: rule.pattern };
+  return {
+    id: rule.id,
+    chromeId,
+    ...(rule.label === undefined ? {} : { label: rule.label }),
+    ...where,
+    scheme: rule.scheme ?? 'Bearer',
+    token: rule.token,
+    enabled: rule.enabled,
+    createdAt: rule.createdAt,
+    updatedAt: rule.updatedAt,
+  };
+}
+
+/** Two rules that name the same place: same `site`, `path` and `filter`. */
+function placeOf(rule: Rule): string {
+  return JSON.stringify([rule.site, rule.path ?? null, rule.filter ?? null]);
+}
+
+export interface MigrateResult {
+  /** v1 rules copied this time. */
+  copied: number;
+  /** The marker is set: nothing is left to copy. */
+  done: boolean;
+}
+
+/**
+ * Copies v1's rules and switch from sync into local, once. Sync is never written.
+ *
+ * Until the marker is set it may run again: at each worker start, and when sync's rules arrive late. Each
+ * run appends the v1 rules whose place no local rule already names, never replacing one, and writes the
+ * rules, the switch (unless already set here), the counter and the marker in one `set`, so a failure
+ * leaves no marker. With no v1 rules in sync yet, it sets nothing.
+ */
+export async function migrate(local: StorageArea, sync: StorageArea): Promise<MigrateResult> {
+  const state = await local.get([KEYS.MIGRATED, KEYS.RULES, KEYS.ENABLED, KEYS.NEXT_CHROME_ID]);
+  if (state[KEYS.MIGRATED] === true) return { copied: 0, done: true };
+
+  const v1 = await sync.get([STORAGE_KEYS.RULES, STORAGE_KEYS.ENABLED]);
+  const v1Rules = (v1[STORAGE_KEYS.RULES] as AuthRule[] | undefined) ?? [];
+  if (v1Rules.length === 0) return { copied: 0, done: false };
+
+  const existing = (state[KEYS.RULES] as Rule[] | undefined) ?? [];
+  const taken = new Set(existing.map(placeOf));
+  let next = nextChromeId(state[KEYS.NEXT_CHROME_ID], existing);
+  const added: Rule[] = [];
+  for (const v1Rule of v1Rules) {
+    const rule = fromV1(v1Rule, next);
+    if (taken.has(placeOf(rule))) continue;
+    added.push(rule);
+    next += 1;
+  }
+
+  const v1Enabled = v1[STORAGE_KEYS.ENABLED];
+  await local.set({
+    [KEYS.RULES]: [...existing, ...added],
+    ...(state[KEYS.ENABLED] === undefined && typeof v1Enabled === 'boolean'
+      ? { [KEYS.ENABLED]: v1Enabled }
+      : {}),
+    [KEYS.NEXT_CHROME_ID]: next,
+    [KEYS.MIGRATED]: true,
+  });
+  return { copied: added.length, done: true };
+}

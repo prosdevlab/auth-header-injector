@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import type { AuthRule, Rule } from '@/shared/types';
+import { fromPanelRules, toPanelRule } from './panelShape';
+import { fromV1, getNextChromeId, setRules } from './storage';
+import { toUrlFilter } from './utils/requestTracking';
+
+const PATTERNS = [
+  'api.example.com',
+  'api.example.com/v1',
+  '*.example.com',
+  'https://api.example.com/v1',
+  '||api.example.com^',
+  '|https://api.example.com',
+  'api.*.example.com',
+];
+
+const panelRule = (id: string, pattern: string): AuthRule => ({
+  id,
+  pattern,
+  token: `token-${id}`,
+  scheme: 'Basic',
+  label: `Label ${id}`,
+  enabled: true,
+  createdAt: 1,
+  updatedAt: 2,
+});
+
+describe('toPanelRule', () => {
+  it.each(PATTERNS)('shows %s exactly as it was typed', (pattern) => {
+    const rule = panelRule('1', pattern);
+    expect(toPanelRule(fromV1(rule, 1))).toEqual(rule);
+  });
+});
+
+describe('fromPanelRules', () => {
+  it('keeps a stored rule its chromeId and username, and gives a new rule the next id', () => {
+    const stored = [{ ...fromV1(panelRule('a', 'a.com/v1'), 5), username: 'me' }];
+
+    const { rules, nextChromeId } = fromPanelRules(
+      [panelRule('a', 'a.com'), panelRule('new', 'b.com')],
+      stored,
+      6,
+    );
+
+    expect(rules.map((r) => [r.id, r.chromeId])).toEqual([
+      ['a', 5],
+      ['new', 6],
+    ]);
+    expect(rules[0]).toMatchObject({ site: 'a.com', username: 'me' });
+    expect(rules[0]?.path).toBeUndefined(); // the edit dropped the path
+    expect(nextChromeId).toBe(7);
+  });
+
+  it.each(PATTERNS)('saves %s back unchanged, with the same Chrome filter', (pattern) => {
+    const stored = [{ ...fromV1(panelRule('1', pattern), 3), username: 'me' }];
+
+    const { rules, nextChromeId } = fromPanelRules(stored.map(toPanelRule), stored, 4);
+
+    expect(rules).toEqual(stored);
+    expect(nextChromeId).toBe(4);
+    const filter = (r: (typeof rules)[number]) =>
+      toUrlFilter(r.filter ?? `${r.site}${r.path ?? ''}`);
+    expect(rules.map(filter)).toEqual([toUrlFilter(pattern)]);
+  });
+
+  it('drops a rule the panel no longer lists', () => {
+    const kept = fromV1(panelRule('a', 'a.com'), 1);
+    const stored = [kept, fromV1(panelRule('b', 'b.com'), 2)];
+
+    const { rules } = fromPanelRules([toPanelRule(kept)], stored, 3);
+
+    expect(rules.map((r) => r.id)).toEqual(['a']);
+  });
+
+  it('never gives a new rule the chromeId of one deleted', async () => {
+    const data: Record<string, unknown> = {};
+    const local = {
+      get: async (keys: string | string[]) =>
+        Object.fromEntries(
+          [keys]
+            .flat()
+            .filter((k) => k in data)
+            .map((k) => [k, data[k]]),
+        ),
+      set: async (items: Record<string, unknown>) => void Object.assign(data, items),
+    };
+    /** One save from the panel, as the worker's SET_RULES does it. */
+    const save = async (panelRules: AuthRule[]) => {
+      const stored = (data.rules_v2 as Rule[] | undefined) ?? [];
+      const result = fromPanelRules(panelRules, stored, await getNextChromeId(local));
+      await setRules(local, result.rules, result.nextChromeId);
+      return result.rules;
+    };
+
+    await save([panelRule('a', 'a.com'), panelRule('b', 'b.com')]);
+    await save([panelRule('a', 'a.com')]); // b, chromeId 2, is deleted
+    const rules = await save([panelRule('a', 'a.com'), panelRule('c', 'c.com')]);
+
+    expect(rules.map((r) => [r.id, r.chromeId])).toEqual([
+      ['a', 1],
+      ['c', 3],
+    ]);
+  });
+});

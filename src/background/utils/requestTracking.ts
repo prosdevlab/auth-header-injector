@@ -65,6 +65,19 @@ export function toUrlFilter(pattern: string): string {
   return `${prefix}${hostPort}${path ?? '^'}`;
 }
 
+/**
+ * A pattern that starts with a plain host, split into that host (with any leading `*` or `*.`) and its path;
+ * `null` for anything else: a scheme, a leading `|`, a wildcard inside the host. The parts join back into the
+ * pattern exactly, so `toUrlFilter(site + (path ?? ''))` is the filter the pattern always had.
+ */
+export function readHostPattern(pattern: string): { site: string; path?: string } | null {
+  if (pattern.startsWith('|') || SCHEME.test(pattern)) return null;
+  const host = HOST.exec(pattern);
+  if (!host) return null;
+  const site = `${host[1] ?? ''}${host[2]}`;
+  return host[3] === undefined ? { site } : { site, path: host[3] };
+}
+
 export interface DomainStats {
   count: number;
   lastSeen: number;
