@@ -1,6 +1,6 @@
 {
   "name": "auth-header-injector",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Auth HI! - Chrome extension for injecting auth headers. Built with SDK Kit.",
   "type": "module",
   "scripts": {
