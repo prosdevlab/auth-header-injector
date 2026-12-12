@@ -1,76 +1,13 @@
-import { useEffect, useState } from 'react';
+import { tabStore } from '../stores';
+import type { CurrentTab } from '../stores/sources';
+import { useStore, valueOr } from '../stores/store';
 
-export interface CurrentTab {
-  url: string | null;
-  title: string | null;
-  isRestricted: boolean;
-}
+export type { CurrentTab };
 
-/**
- * Hook to get the current active tab's URL
- */
+const NONE: CurrentTab = { url: null, title: null, isRestricted: false };
+
+/** The active tab's address, kept current as tabs change. */
 export function useCurrentTab() {
-  const [tab, setTab] = useState<CurrentTab>({
-    url: null,
-    title: null,
-    isRestricted: false,
-  });
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const updateCurrentTab = async () => {
-      try {
-        const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-
-        if (!activeTab?.url) {
-          setTab({ url: null, title: null, isRestricted: true });
-          return;
-        }
-
-        // Check if it's a restricted URL (chrome://, edge://, etc.)
-        const isRestricted =
-          activeTab.url.startsWith('chrome://') ||
-          activeTab.url.startsWith('chrome-extension://') ||
-          activeTab.url.startsWith('edge://') ||
-          activeTab.url.startsWith('about:');
-
-        setTab({
-          url: activeTab.url,
-          title: activeTab.title || null,
-          isRestricted,
-        });
-      } catch (error) {
-        console.error('[Panel] Failed to get current tab:', error);
-        setTab({ url: null, title: null, isRestricted: true });
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    // Get initial tab
-    updateCurrentTab();
-
-    // Listen for tab activation (switching between tabs)
-    const handleTabActivated = () => {
-      updateCurrentTab();
-    };
-
-    // Listen for tab updates (URL changes in current tab)
-    const handleTabUpdated = (_tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) => {
-      if (changeInfo.url || changeInfo.status === 'complete') {
-        updateCurrentTab();
-      }
-    };
-
-    chrome.tabs.onActivated.addListener(handleTabActivated);
-    chrome.tabs.onUpdated.addListener(handleTabUpdated);
-
-    // Cleanup listeners
-    return () => {
-      chrome.tabs.onActivated.removeListener(handleTabActivated);
-      chrome.tabs.onUpdated.removeListener(handleTabUpdated);
-    };
-  }, []);
-
-  return { tab, loading };
+  const state = useStore(tabStore);
+  return { tab: valueOr(state, NONE), loading: state.status === 'loading' };
 }

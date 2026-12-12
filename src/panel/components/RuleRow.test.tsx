@@ -1,13 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { AuthRule } from '@/shared/types';
+import type { Rule } from '@/shared/types';
 import { RuleRow } from './RuleRow';
 
 const token = 'ghp_SECRETabcdefghijkl9f2c';
-const rule: AuthRule = {
+const rule: Rule = {
   id: 'r1',
+  chromeId: 1,
   label: 'GitHub (dev)',
-  pattern: 'api.github.com',
+  site: 'api.github.com',
   token,
   scheme: 'Bearer',
   enabled: true,
@@ -15,7 +16,7 @@ const rule: AuthRule = {
   updatedAt: 1,
 };
 const noop = () => {};
-const html = (r: AuthRule) =>
+const html = (r: Rule) =>
   renderToStaticMarkup(
     <RuleRow rule={r} onToggle={noop} onEdit={noop} onDelete={noop} onCopyToken={noop} />,
   );

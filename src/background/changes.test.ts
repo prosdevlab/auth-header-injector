@@ -1,0 +1,273 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Rule } from '@/shared/types';
+import {
+  changeRules,
+  type RuleChange,
+  type RuleInput,
+  saveChange,
+  type TieAnswer,
+} from './changes';
+import { setRules } from './storage';
+
+const input = (id: string, where: Partial<RuleInput> = { site: `${id}.com` }): RuleInput => ({
+  id,
+  site: '',
+  ...where,
+  token: `token-${id}`,
+  scheme: 'Bearer',
+  enabled: true,
+});
+
+const storedRule = (id: string, chromeId: number, extra: Partial<Rule> = {}): Rule => ({
+  ...input(id),
+  chromeId,
+  createdAt: 1,
+  updatedAt: 1,
+  ...extra,
+});
+
+const add = (rule: RuleInput, tie?: TieAnswer): RuleChange => ({
+  type: 'ADD_RULE',
+  data: rule,
+  ...(tie ? { tie } : {}),
+});
+
+/** The rules after a change, or the test fails with its reason. */
+function rulesAfter(stored: Rule[], change: RuleChange, next = 9, now = 50): Rule[] {
+  const changed = changeRules(stored, change, next, now);
+  if ('error' in changed) throw new Error(changed.error);
+  return changed.rules;
+}
+
+describe('changeRules', () => {
+  it('gives a new rule the next chromeId and its dates, and an edited rule keeps its own', () => {
+    const before = [storedRule('a', 5, { order: 2 })];
+
+    const edited = changeRules(
+      before,
+      { type: 'UPDATE_RULE', data: input('a', { site: 'x.com' }) },
+      6,
+      40,
+    );
+    if ('error' in edited) throw new Error(edited.error);
+    const added = changeRules(edited.rules, add(input('new')), edited.nextChromeId, 50);
+    if ('error' in added) throw new Error(added.error);
+
+    expect(added.rules).toEqual([
+      { ...input('a', { site: 'x.com' }), chromeId: 5, order: 2, createdAt: 1, updatedAt: 40 },
+      { ...input('new'), chromeId: 6, createdAt: 50, updatedAt: 50 },
+    ]);
+    expect(added.nextChromeId).toBe(7);
+  });
+
+  it('keeps only what a rule is: site and path, or a filter; a username only for Basic', () => {
+    const sent = {
+      ...input('a', { site: 'a.com', path: '/v1' }),
+      filter: undefined,
+      label: '',
+      username: 'me',
+      extra: 'dropped',
+      chromeId: 99,
+      order: 7,
+    } as unknown as RuleInput;
+    expect(rulesAfter([], add(sent))).toEqual([
+      { ...input('a', { site: 'a.com', path: '/v1' }), chromeId: 9, createdAt: 50, updatedAt: 50 },
+    ]);
+
+    const filtered = rulesAfter(
+      [],
+      add(input('f', { site: 'a.com', path: '/x', filter: '|https://a.com' })),
+    );
+    expect(filtered[0]).toMatchObject({ site: '', filter: '|https://a.com' });
+    expect(filtered[0]?.path).toBeUndefined();
+
+    const basic = rulesAfter([], add({ ...input('b'), scheme: 'Basic', username: 'me' }));
+    expect(basic[0]).toMatchObject({ scheme: 'Basic', username: 'me', token: 'token-b' });
+  });
+
+  it.each([
+    ['no site and no filter', input('a', { site: '' }), 'Enter a site.'],
+    [
+      'a Basic rule without a username',
+      { ...input('a'), scheme: 'Basic' as const },
+      'Enter a username.',
+    ],
+    [
+      'a filter Chrome refuses',
+      input('a', { filter: '||*.a.com' }),
+      expect.stringContaining('||*'),
+    ],
+    ['a site Chrome refuses', input('a', { site: 'café.com' }), expect.stringContaining('é')],
+    [
+      'an unknown kind of token',
+      { ...input('a'), scheme: 'Digest' } as unknown as RuleInput,
+      'Choose a kind of token.',
+    ],
+  ])('refuses %s', (_label, rule, error) => {
+    expect(changeRules([], add(rule), 1, 1)).toEqual({ error });
+  });
+
+  it('deletes only the rule named, and deleting it again changes nothing', () => {
+    const before = [storedRule('a', 1), storedRule('b', 2)];
+    const del = { type: 'DELETE_RULE', data: { id: 'b' } } as const;
+
+    const once = changeRules(before, del, 3, 1);
+    const twice = 'rules' in once ? changeRules(once.rules, del, 3, 1) : once;
+
+    expect(once).toEqual({ rules: [before[0]], nextChromeId: 3 });
+    expect(twice).toEqual(once);
+  });
+
+  it('reorders the rules, and refuses a list that is not exactly the stored rules', () => {
+    const [a, b] = [storedRule('a', 1), storedRule('b', 2)];
+    const reorder = (ids: string[]) =>
+      changeRules([a, b], { type: 'REORDER', data: { ids } }, 3, 1);
+
+    expect(reorder(['b', 'a'])).toEqual({ rules: [b, a], nextChromeId: 3 });
+    for (const ids of [['a'], ['a', 'a'], ['a', 'c'], ['a', 'b', 'c']]) {
+      expect(reorder(ids)).toEqual({ error: expect.any(String) });
+    }
+  });
+
+  it('refuses to add a rule whose id exists, or edit one that is gone', () => {
+    const before = [storedRule('a', 1)];
+    expect(changeRules(before, add(input('a')), 2, 1)).toEqual({ error: expect.any(String) });
+    expect(changeRules(before, { type: 'UPDATE_RULE', data: input('gone') }, 2, 1)).toEqual({
+      error: expect.any(String),
+    });
+  });
+
+  describe('a tie answered with the change', () => {
+    const old = storedRule('old', 1, { site: 'a.com', order: 3 });
+
+    it('puts the winner one above the loser', () => {
+      const rules = rulesAfter(
+        [old],
+        add(input('new', { site: 'a.com' }), { winner: 'new', loser: 'old' }),
+      );
+      expect(rules.map((r) => [r.id, r.order])).toEqual([
+        ['old', 3],
+        ['new', 4],
+      ]);
+    });
+
+    it('can make the older rule win, changing only its order', () => {
+      const rules = rulesAfter(
+        [old],
+        add(input('new', { site: 'a.com' }), { winner: 'old', loser: 'new' }),
+      );
+      expect(rules).toEqual([
+        { ...old, order: 1 },
+        { ...input('new', { site: 'a.com' }), chromeId: 9, createdAt: 50, updatedAt: 50 },
+      ]);
+    });
+
+    it('refuses an answer naming a rule that is gone', () => {
+      expect(changeRules([old], add(input('new'), { winner: 'new', loser: 'gone' }), 9, 1)).toEqual(
+        { error: expect.any(String) },
+      );
+    });
+  });
+});
+
+/** Local storage, answering the way chrome.storage does. */
+function fakeLocal() {
+  const data: Record<string, unknown> = {};
+  return {
+    data,
+    get: async (keys: string | string[]) =>
+      Object.fromEntries(
+        [keys]
+          .flat()
+          .filter((k) => k in data)
+          .map((k) => [k, structuredClone(data[k])]),
+      ),
+    set: vi.fn(async (items: Record<string, unknown>) => void Object.assign(data, items)),
+  };
+}
+
+/** Saves each change in turn, as the worker does, and returns the last result. */
+async function save(local: ReturnType<typeof fakeLocal>, ...changes: RuleChange[]) {
+  let result: Awaited<ReturnType<typeof saveChange>> | undefined;
+  for (const change of changes) result = await saveChange(local, change, 7);
+  return result;
+}
+
+const stored = (local: ReturnType<typeof fakeLocal>) =>
+  (local.data.rules_v2 as Rule[] | undefined) ?? [];
+
+describe('saveChange', () => {
+  it('saves and returns every rule', async () => {
+    const local = fakeLocal();
+    const result = await save(
+      local,
+      add(input('a', { site: 'a.com', path: '/v1' })),
+      add(input('b')),
+    );
+    expect(result).toEqual({ saved: true, rules: stored(local) });
+    expect(stored(local).map((r) => [r.id, r.chromeId])).toEqual([
+      ['a', 1],
+      ['b', 2],
+    ]);
+  });
+
+  it('never gives a new rule the chromeId of one deleted', async () => {
+    const local = fakeLocal();
+    await save(
+      local,
+      add(input('a')),
+      add(input('b')),
+      { type: 'DELETE_RULE', data: { id: 'b' } }, // chromeId 2
+      add(input('c')),
+    );
+    expect(stored(local).map((r) => [r.id, r.chromeId])).toEqual([
+      ['a', 1],
+      ['c', 3],
+    ]);
+  });
+
+  /** Local storage already holding `count` enabled rules. */
+  async function holding(count: number) {
+    const local = fakeLocal();
+    const rules = Array.from({ length: count }, (_, i) =>
+      storedRule(`r${i}`, i + 1, { site: 'a.com', path: `/r${i}` }),
+    );
+    await setRules(local, rules, count + 1);
+    local.set.mockClear();
+    return { local, before: structuredClone(local.data) };
+  }
+
+  it('refuses the 301st enabled rule, and writes nothing', async () => {
+    const { local, before } = await holding(300);
+
+    const result = await save(local, add(input('r300')));
+
+    expect(result).toEqual({ saved: false, reason: expect.stringContaining('300') });
+    expect(local.set).not.toHaveBeenCalled();
+    expect(local.data).toEqual(before);
+  });
+
+  it('refuses turning on a rule past 300', async () => {
+    const { local } = await holding(300);
+    const off = { ...input('off'), enabled: false };
+    expect((await save(local, add(off)))?.saved).toBe(true);
+
+    const result = await save(local, { type: 'UPDATE_RULE', data: { ...off, enabled: true } });
+
+    expect(result?.saved).toBe(false);
+  });
+
+  it('still saves a change that adds no enabled rule, even over 300', async () => {
+    const { local } = await holding(301);
+    const r = (i: number) => input(`r${i}`, { site: 'a.com', path: `/r${i}` });
+
+    expect((await save(local, add({ ...input('x'), enabled: false })))?.saved).toBe(true);
+    expect(
+      (await save(local, { type: 'UPDATE_RULE', data: { ...r(0), token: 'new' } }))?.saved,
+    ).toBe(true);
+    expect(
+      (await save(local, { type: 'UPDATE_RULE', data: { ...r(1), enabled: false } }))?.saved,
+    ).toBe(true);
+    expect((await save(local, { type: 'DELETE_RULE', data: { id: 'r2' } }))?.saved).toBe(true);
+  });
+});

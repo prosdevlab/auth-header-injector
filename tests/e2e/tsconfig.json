@@ -9,7 +9,11 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "verbatimModuleSyntax": true
+    "verbatimModuleSyntax": true,
+    // The specs import the extension's pure modules, which use the `@/` alias
+    "paths": {
+      "@/*": ["../../src/*"]
+    }
   },
   "include": ["*.ts", "../../playwright.config.ts"]
 }

@@ -13,11 +13,6 @@ updates:
       dependencies:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
-    ignore:
-      # Until v2: its rebuilt forms take this major. Minor and patch updates still come through. This rule
-      # comes out with v2.
-      - dependency-name: "@hookform/resolvers"
-        update-types: ["version-update:semver-major"]
 
   # Keeps the workflows' pinned action SHAs current.
   - package-ecosystem: github-actions

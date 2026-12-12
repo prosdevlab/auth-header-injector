@@ -1,5 +1,6 @@
-import type { AuthRule } from '../../src/shared/types';
-import { expect, rule, test } from './fixtures';
+import { patternOf } from '../../src/background/rules';
+import type { AuthRule, Rule } from '../../src/shared/types';
+import { expect, rule, test, v1Rule } from './fixtures';
 
 // Rules live in chrome.storage.local from this release on, copied once from chrome.storage.sync, where
 // 0.1.x kept them and where they stay.
@@ -14,11 +15,11 @@ test.describe('updating from 0.1.3', () => {
     const host = `localhost:${echoPort}`;
     const site = `http://${host}`;
     const other = `http://127.0.0.1:${echoPort}`;
-    const { scheme: _bearer, ...noScheme } = rule('site', host, 'site-token'); // saved before schemes existed
+    const { scheme: _bearer, ...noScheme } = v1Rule('site', host, 'site-token'); // saved before schemes existed
     const rules: AuthRule[] = [
       noScheme,
-      { ...rule('path', `${host}/echo`, 'dXNlcjpwYXNz'), scheme: 'Basic' },
-      { ...rule('other', `127.0.0.1:${echoPort}`, 'raw-token'), scheme: 'Raw' },
+      { ...v1Rule('path', `${host}/echo`, 'dXNlcjpwYXNz'), scheme: 'Basic' },
+      { ...v1Rule('other', `127.0.0.1:${echoPort}`, 'raw-token'), scheme: 'Raw' },
     ];
     const expectHeaders = async () => {
       await expect.poll(() => extension.header(site, '/other')).toBe('Bearer site-token');
@@ -41,7 +42,7 @@ test.describe('updating from 0.1.3', () => {
         migrated_v2: true,
       });
       const { data } = await extension.send({ type: 'GET_RULES' });
-      expect((data as AuthRule[]).map((r) => r.pattern)).toEqual(rules.map((r) => r.pattern));
+      expect((data as Rule[]).map(patternOf)).toEqual(rules.map((r) => r.pattern));
     });
 
     await test.step('sync still holds the rules, as 0.1.3 left them', async () => {
@@ -50,7 +51,7 @@ test.describe('updating from 0.1.3', () => {
 
     await test.step('a save applies from local, and a restart copies nothing twice', async () => {
       const { data } = await extension.send({ type: 'GET_RULES' });
-      const siteRule = (data as AuthRule[]).find((r) => r.id === 'site') as AuthRule;
+      const siteRule = (data as Rule[]).find((r) => r.id === 'site') as Rule;
       await extension.send({ type: 'UPDATE_RULE', data: { ...siteRule, token: 'edited-token' } });
       await expect.poll(() => extension.header(site, '/other')).toBe('Bearer edited-token');
 
@@ -77,7 +78,7 @@ test('50 rules with 2 KB tokens save, survive a restart and apply', async ({
 
   await extension.restart();
   const { data } = await extension.send({ type: 'GET_RULES' });
-  expect((data as AuthRule[]).map((r) => r.token)).toEqual(rules.map((r) => r.token));
+  expect((data as Rule[]).map((r) => r.token)).toEqual(rules.map((r) => r.token));
   await expect.poll(() => extension.header(`http://${host}`, '/r0')).toBe(`Bearer ${token(0)}`);
   await expect.poll(() => extension.header(`http://${host}`, '/r49')).toBe(`Bearer ${token(49)}`);
 });
@@ -96,12 +97,12 @@ test("rules arriving late from sync are added, and replace none of this computer
   expect(await extension.read('local', ['migrated_v2'])).toEqual({});
 
   await extension.write('sync', {
-    auth_rules: [rule('old-site', host, 'from-sync'), rule('old-other', other, 'other-token')],
+    auth_rules: [v1Rule('old-site', host, 'from-sync'), v1Rule('old-other', other, 'other-token')],
   });
 
   await expect.poll(() => extension.header(`http://${other}`)).toBe('Bearer other-token');
   expect(await extension.header(`http://${host}`)).toBe('Bearer typed-here');
   const { data } = await extension.send({ type: 'GET_RULES' });
-  expect((data as AuthRule[]).map((r) => r.id)).toEqual(['mine', 'old-other']);
+  expect((data as Rule[]).map((r) => r.id)).toEqual(['mine', 'old-other']);
   expect(await extension.read('local', ['migrated_v2'])).toEqual({ migrated_v2: true });
 });

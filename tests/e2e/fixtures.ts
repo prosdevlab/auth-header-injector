@@ -12,6 +12,8 @@ import {
   type Page,
   type Worker,
 } from '@playwright/test';
+import type { RuleChange, RuleInput } from '../../src/background/changes';
+import { whereOf } from '../../src/background/rules';
 import type { AuthRule } from '../../src/shared/types';
 import { releasedBuild } from './release';
 
@@ -22,9 +24,7 @@ const EXTENSION = resolve(process.env.AUTH_HI_EXTENSION ?? 'dist');
 const SETTLE_MS = 1500;
 
 type Message =
-  | { type: 'ADD_RULE'; data: AuthRule }
-  | { type: 'UPDATE_RULE'; data: AuthRule }
-  | { type: 'DELETE_RULE'; data: { id: string } }
+  | RuleChange
   | { type: 'SET_ENABLED'; data: boolean }
   | { type: 'GET_ENABLED' }
   | { type: 'GET_RULES' }
@@ -36,9 +36,11 @@ export interface Extension {
   /** Sends a message the way the side panel does, from one of the extension's own pages. */
   send(message: Message): Promise<{ success: boolean; data?: unknown }>;
   /** Adds each rule, one ADD_RULE message at a time, from one panel page. Returns the last reply. */
-  add(...rules: AuthRule[]): Promise<{ success: boolean; data?: unknown; error?: string }>;
+  add(...rules: RuleInput[]): Promise<{ success: boolean; data?: unknown; error?: string }>;
   /** The Authorization header a fetch to `path` carries, from a page on `origin`. */
   header(origin: string, path?: string): Promise<string | null>;
+  /** Every header a fetch to each path carries, from one page on `origin`, lowercased by name. */
+  headers(origin: string, paths: string[]): Promise<Record<string, string>[]>;
   /**
    * Opens a tab on `origin`, fetches `path` there, then asks the worker with GET_MATCHED which rules
    * Chrome applied on that tab, while it is still open.
@@ -66,7 +68,17 @@ interface Options {
   startFrom: string | undefined;
 }
 
-export const rule = (id: string, pattern: string, token: string): AuthRule => ({
+/** A Bearer rule as the panel sends it, from a pattern: its site and path, or a raw filter. */
+export const rule = (id: string, pattern: string, token: string): RuleInput => ({
+  id,
+  ...whereOf(pattern),
+  token,
+  scheme: 'Bearer',
+  enabled: true,
+});
+
+/** A rule as 0.1.x stored it in sync. */
+export const v1Rule = (id: string, pattern: string, token: string): AuthRule => ({
   id,
   pattern,
   token,
@@ -89,7 +101,12 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
           return;
         }
         res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ authorization: req.headers.authorization ?? null }));
+        res.end(
+          JSON.stringify({
+            authorization: req.headers.authorization ?? null,
+            headers: req.headers,
+          }),
+        );
       });
       await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
       await use((server.address() as AddressInfo).port);
@@ -159,6 +176,16 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
         );
         await page.close();
         return header;
+      },
+      async headers(origin, paths) {
+        const page = await context.newPage();
+        await page.goto(`${origin}/`);
+        const all = await page.evaluate(
+          (ps) => Promise.all(ps.map(async (p) => (await (await fetch(p)).json()).headers)),
+          paths,
+        );
+        await page.close();
+        return all;
       },
       async matched(origin, path = '/echo') {
         const page = await context.newPage();

@@ -16,8 +16,21 @@ test('a rule Chrome refuses leaves no header on any request, until it is fixed',
     await expect.poll(() => extension.header(`http://${host}`)).toBe('Bearer good-token');
   });
 
-  await test.step('with a rule Chrome refuses, no rule applies, and the error names it', async () => {
-    await extension.add(bad);
+  await test.step('the worker refuses to save a rule Chrome would refuse, and the good rule stays', async () => {
+    expect(await extension.add(bad)).toMatchObject({
+      success: false,
+      error: expect.stringContaining('é'),
+    });
+    await extension.settle();
+    expect(await extension.header(`http://${host}`)).toBe('Bearer good-token');
+  });
+
+  await test.step('with a refused rule in storage, no rule applies, and the error names it', async () => {
+    // As if stored before the worker checked: the rebuild at startup is the backstop.
+    const { rules_v2 } = await extension.read('local', ['rules_v2']);
+    const stored = { ...bad, chromeId: 99, createdAt: 1, updatedAt: 1 };
+    await extension.write('local', { rules_v2: [...(rules_v2 as unknown[]), stored] });
+    await extension.restart();
     await expect.poll(() => extension.header(`http://${host}`)).toBeNull();
     expect(await extension.header(`http://127.0.0.1:${echoPort}`)).toBeNull();
     const { apply_error_v2 } = await extension.read('local', ['apply_error_v2']);

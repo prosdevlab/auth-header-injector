@@ -3,8 +3,8 @@
  * and the ties a person should decide. Pure: no Chrome calls, no storage.
  */
 
-import type { AuthScheme, Rule } from '../shared/types';
-import { calculateSpecificity, toUrlFilter } from './utils/requestTracking';
+import type { Rule } from '../shared/types';
+import { calculateSpecificity, readHostPattern, toUrlFilter } from './utils/requestTracking';
 
 type ChromeRule = chrome.declarativeNetRequest.Rule;
 
@@ -22,9 +22,33 @@ export function overLimit(before: Rule[], after: Rule[]): string | undefined {
   return `Chrome applies at most ${MAX_RULES} rules at once. Turn one off or delete one first.`;
 }
 
-/** The Authorization header's value. */
-export function headerValue(scheme: AuthScheme, token: string): string {
-  return scheme === 'Raw' ? token : `${scheme} ${token}`;
+/**
+ * The Authorization header's value. A Basic rule's token is its password: the header carries `Basic `
+ * and the base64 of `username:password`, from their UTF-8 bytes.
+ */
+export function headerValue(rule: Pick<Rule, 'scheme' | 'token' | 'username'>): string {
+  switch (rule.scheme) {
+    case 'Raw':
+      return rule.token;
+    case 'Basic':
+      return `Basic ${base64(`${rule.username ?? ''}:${rule.token}`)}`;
+    default:
+      return `Bearer ${rule.token}`;
+  }
+}
+
+function base64(text: string): string {
+  let binary = '';
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+/**
+ * Where a typed pattern points: a plain host and optional path become `site` and `path`; anything else
+ * (a scheme, a leading `|`, a wildcard in the middle) is kept whole as a raw `filter`, with an empty site.
+ */
+export function whereOf(pattern: string): Pick<Rule, 'site' | 'path' | 'filter'> {
+  return readHostPattern(pattern) ?? { site: '', filter: pattern };
 }
 
 /** The pattern a rule names: its `filter`, or its `site` and `path` joined, as it was typed. */
@@ -46,14 +70,16 @@ export function urlFilterOf(rule: Rule): string {
 }
 
 /**
- * Which of two rules Chrome applies when both match: the more specific pattern, then the longer one, then
- * the older rule. Never 0 for two different rules created at different times.
+ * Which of two rules Chrome applies when both match: the more specific pattern, then the higher `order`
+ * (a person's answer to a tie; none is 0), then the longer pattern, then the older rule. Never 0 for two
+ * different rules created at different times.
  */
 export function byPrecedence(a: Rule, b: Rule): number {
   const pa = patternOf(a);
   const pb = patternOf(b);
   return (
     calculateSpecificity(pb) - calculateSpecificity(pa) ||
+    (b.order ?? 0) - (a.order ?? 0) ||
     pb.length - pa.length ||
     a.createdAt - b.createdAt
   );
@@ -74,7 +100,7 @@ export function toChromeRules(rules: Rule[]): ChromeRule[] {
         {
           header: 'Authorization',
           operation: 'set' as chrome.declarativeNetRequest.HeaderOperation,
-          value: headerValue(rule.scheme, rule.token),
+          value: headerValue(rule),
         },
       ],
     },

@@ -12,7 +12,7 @@ import {
   type Rule,
   STORAGE_KEYS,
 } from '../shared/types';
-import { readHostPattern } from './utils/requestTracking';
+import { whereOf } from './rules';
 
 /** The part of a chrome.storage area this module uses. */
 export interface StorageArea {
@@ -77,8 +77,7 @@ function nextChromeId(stored: unknown, rules: Rule[]): number {
  * `/administrator`. Every rule sends the same header value as before.
  */
 export function fromV1(rule: AuthRule, chromeId: number): Rule {
-  const host = readHostPattern(rule.pattern);
-  const where = host ?? { site: '', filter: rule.pattern };
+  const where = whereOf(rule.pattern);
   return {
     id: rule.id,
     chromeId,

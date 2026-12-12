@@ -50,3 +50,19 @@ test('the switch is reached by keyboard, shows a focus ring, and turns Auth HI! 
   await expect(panel.getByText('Adding headers with 1 of 1 rule')).toBeVisible();
   await panel.close();
 });
+
+// The panel follows storage, not only its own replies, so two windows' panels never disagree.
+test('a change in one panel shows in another at once', async ({ extension, echoPort }) => {
+  const host = `localhost:${echoPort}`;
+  await extension.add(rule('site', host, 'site-token'));
+  const [one, two] = [await extension.openPanel(), await extension.openPanel()];
+  const switchIn = (panel: typeof one) => panel.getByRole('switch', { name: `Use ${host}` });
+  await expect(switchIn(two)).toBeChecked();
+
+  await switchIn(one).click();
+  await expect(switchIn(two)).not.toBeChecked();
+
+  await extension.add(rule('other', `127.0.0.1:${echoPort}`, 'other-token'));
+  await expect(two.getByRole('heading', { name: 'All rules: 2' })).toBeVisible();
+  await Promise.all([one.close(), two.close()]);
+});
