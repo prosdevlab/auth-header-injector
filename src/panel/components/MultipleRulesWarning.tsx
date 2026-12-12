@@ -1,5 +1,5 @@
-import { AlertCircleIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Icon } from '@/components/ui/icon';
 
 interface MultipleRulesWarningProps {
   activeRulesCount: number;
@@ -12,7 +12,7 @@ interface MultipleRulesWarningProps {
 export function MultipleRulesWarning({ activeRulesCount }: MultipleRulesWarningProps) {
   return (
     <Alert variant="default" className="my-1 pl-6">
-      <AlertCircleIcon className="h-3.5 w-3.5" />
+      <Icon name="warning" className="h-3.5 w-3.5" />
       <AlertTitle className="text-sm font-medium">
         {activeRulesCount} rules are active on this page
       </AlertTitle>
