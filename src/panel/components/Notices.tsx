@@ -142,8 +142,9 @@ const STEPS: Array<[string, string]> = [
 ];
 
 /**
- * Before the first rule: what Auth HI! does, in three steps, and what to know before starting. Someone
- * who used it on another computer is told their rules will arrive, while none has.
+ * Before the first rule: what Auth HI! does, in three steps, and what to know before starting. Until
+ * rules from 0.1.x arrive, someone who used it on another computer is told they will; v2's own rules
+ * never sync.
  */
 export function FirstRun({ syncing, onAddRule }: { syncing: boolean; onAddRule: () => void }) {
   return (
@@ -182,7 +183,8 @@ export function FirstRun({ syncing, onAddRule }: { syncing: boolean; onAddRule: 
       <div className="mt-auto flex flex-col gap-3">
         {syncing ? (
           <p className="leading-normal text-on-surface-variant">
-            Used Auth HI! on another computer? Your rules will arrive from Chrome sync.
+            Used an earlier version on another computer? Its rules will arrive from Chrome sync.
+            Rules made in this version stay on this computer.
           </p>
         ) : null}
         <Button className="w-full" onClick={onAddRule}>
