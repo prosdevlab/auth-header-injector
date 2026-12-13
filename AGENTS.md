@@ -127,6 +127,8 @@ same checks CI runs.
 
 `RELEASING.md` has the steps. The version is set by hand in both `package.json` and `src/manifest.json`, in its own
 `chore: release X.Y.Z` commit. Check that `main` has the new version before pushing the tag.
+`scripts/sign-release.sh` signs a release for the store with the owner's key, on the owner's computer; it
+refuses to run in CI. Never run it or ask for the key: the key is pasted only at its prompt.
 
 ## Toolchain
 

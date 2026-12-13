@@ -53,12 +53,29 @@ pnpm exec playwright install chromium               # once per machine
 AUTH_HI_EXTENSION=/tmp/auth-hi-X.Y.Z pnpm test:e2e
 ```
 
-## 6. Upload to the Chrome Web Store
+## 6. Sign the release
+
+The store accepts only updates signed with the listing's key (see [The signing key](#the-signing-key)). Sign the
+release's zip, the one CI tested, on your own computer:
+
+```bash
+scripts/sign-release.sh X.Y.Z
+```
+
+It downloads `auth-hi-X.Y.Z.zip` from the release and checks its version, then asks for the key. Copy the key from
+the 1Password app, paste it, and press Ctrl-D: nothing shows while you paste. It packs the zip with Chrome, checks
+that the `.crx` holds exactly the zip's files, and prints the `.crx`'s path and SHA-256. The key lives only in a
+temporary folder that is deleted when the script ends, and the script clears the clipboard. A clipboard manager
+(Raycast, Alfred and the like) keeps its own history: delete the key from it too. The script refuses to run in CI.
+
+**Never paste the key anywhere but this prompt:** not in a terminal command, a chat, an issue, or a Claude session.
+
+## 7. Upload to the Chrome Web Store
 
 In the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole), signed in with the
 account that owns the listing:
 
-1. **Auth HI!** → **Package** → **Upload new package**, and pick the zip. Only one package can be in review: if
+1. **Auth HI!** → **Package** → **Upload new package**, and pick the `.crx` from step 6. Only one package can be in review: if
    the button is disabled, a review is pending. Cancel it from the item's page (not the Package tab) to replace
    it, which puts you back at the end of the queue.
 2. **Store listing** → **Description**: add a line for the new version under "What's new". The package has no
@@ -73,6 +90,25 @@ account that owns the listing:
 The store says review can take up to several weeks; broad permissions slow it. Once it's approved, Chrome
 updates everyone. **Roll back to previous version**, on the Package tab, rolls back the live version; it does
 not cancel a pending review.
+
+## The signing key
+
+Updates are signed with the owner's key, so a stolen dashboard login can't publish one (the store's "Verified CRX
+uploads"; see [Protect your package updates](https://developer.chrome.com/docs/webstore/update)). The private key
+lives in 1Password only: never in this repository, CI or the Google account.
+
+**Once, before the first signed upload:**
+
+1. Generate the key pair in a temporary folder that isn't synced:
+   `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out privatekey.pem`, then
+   `openssl rsa -in privatekey.pem -pubout -out publickey.pem`.
+2. Save `privatekey.pem` in 1Password, then delete both files.
+3. In the dashboard: **Package** → **Verified CRX uploads**, opt in, and paste the contents of `publickey.pem`.
+4. **On the first signed upload,** check that the extension's ID is unchanged, and whether **Roll back to previous
+   version** still works. The store doesn't document either.
+
+**If the key is lost,** only Chrome Web Store support can replace it, which takes up to a week, and no update
+can be published meanwhile.
 
 ## Rolling back from 2.x to 0.1.3
 
