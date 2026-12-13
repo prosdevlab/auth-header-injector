@@ -43,6 +43,9 @@ same checks CI runs.
 - `src/components/ui/`: shadcn components, `<Icon>`, and our own text field, radios and sheet. `src/shared/`: types and styles; `styles/tokens.css` holds
   every colour.
 - `tests/setup.ts`: the Chrome API mocks for unit tests. `tests/e2e/`: the end-to-end tests.
+- `docs/`: redirects only. The docs site that GitHub Pages served from here moved to
+  https://auth-hi.prosdevlab.com; each old page goes to the closest new one (`docs/redirects.js`), checked by
+  `tests/links.test.ts` with the panel's and the README's links. The panel's links are in `src/panel/links.ts`.
 - `store/`: the Chrome Web Store images, made from the built extension by `tests/store/shots.spec.ts`, with
   made-up rules and sites. A unit test checks each image's size.
 
