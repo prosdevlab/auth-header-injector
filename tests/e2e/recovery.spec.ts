@@ -131,7 +131,7 @@ test('off keeps the rules listed, so a token can be fixed first', async ({ exten
   await expect(panel.getByText('Staging API')).toBeVisible();
 });
 
-test('the first run says what Auth HI! does, and that synced rules will arrive', async ({
+test('the first run says what Auth HI! does, and that an earlier version’s synced rules will arrive', async ({
   extension,
 }) => {
   const panel = await extension.openPanel();
@@ -139,13 +139,13 @@ test('the first run says what Auth HI! does, and that synced rules will arrive',
     panel.getByRole('heading', { name: 'Add your token to the requests you choose' }),
   ).toBeVisible();
   await expect(
-    panel.getByText('Your rules will arrive from Chrome sync.', { exact: false }),
+    panel.getByText('Its rules will arrive from Chrome sync.', { exact: false }),
   ).toBeVisible();
 
   // Once rules have been copied on this computer, there's nothing left to arrive.
   await extension.write('local', { migrated_v2: true });
   await expect(
-    panel.getByText('Your rules will arrive from Chrome sync.', { exact: false }),
+    panel.getByText('Its rules will arrive from Chrome sync.', { exact: false }),
   ).toHaveCount(0);
   await panel.getByRole('button', { name: 'Add your first rule' }).click();
   await expect(panel.getByRole('dialog', { name: 'Add rule' })).toBeVisible();
