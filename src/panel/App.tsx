@@ -87,11 +87,20 @@ export function App() {
     }
   };
 
-  /** Deletes at once, so its header stops; the row stays as Deleted, with Undo, until the panel closes. */
+  /**
+   * Deletes at once, so its header stops; the row stays as Deleted, with Undo, until the panel closes. It's
+   * kept before the delete is sent, so the list never shows without it (or as the first run, for the last
+   * rule) between the storage change and the answer; a failed delete takes it back.
+   */
   const remove = (rule: Rule, send: (id: string) => Promise<void>) => async () => {
     const index = rules.findIndex((r) => r.id === rule.id);
-    await send(rule.id);
     setDeleted((before) => [...before, { rule, index }]);
+    try {
+      await send(rule.id);
+    } catch (error) {
+      setDeleted((before) => before.filter((d) => d.rule !== rule));
+      throw error;
+    }
   };
 
   const undo = async (rule: Rule) => {
@@ -160,7 +169,11 @@ export function App() {
                 refusedId={refusal?.rule?.id}
                 onAddRule={() => add()}
                 onEditRule={edit}
-                onDeleteRule={(rule) => void remove(rule, deleteRule)()}
+                onDeleteRule={(rule) =>
+                  void remove(rule, deleteRule)().catch(() =>
+                    announce(`Couldn't delete ${rule.label || 'the rule'}`),
+                  )
+                }
                 onUndoDelete={(rule) => void undo(rule)}
                 onToggleRule={(id, enabled) =>
                   void updateRule(id, { enabled }).catch((error: unknown) =>
