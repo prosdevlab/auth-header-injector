@@ -1,6 +1,6 @@
 /** The README's section on how a rule's pattern matches, until the project site has its own page. */
 export const HOW_RULES_MATCH_URL =
-  'https://github.com/prosdevlab/auth-header-injector#understanding-pattern-matching';
+  'https://github.com/prosdevlab/auth-header-injector#how-rules-match';
 
 /** What Auth HI! does and doesn't do, under the rules. */
 export function PanelFooter() {

@@ -1,428 +1,159 @@
-# Auth Header Injector
+# Auth HI!
 
-A Chrome extension that automatically injects authentication headers into HTTP requests based on URL patterns. Built for developers who need to test APIs with different auth tokens across multiple environments.
+A Chrome extension that adds an `Authorization` header to the requests you choose, by site. Name a site, paste a
+token, and the requests pages make to that site carry it. Nothing else does.
+
+For developers who test APIs and staging sites with different tokens, without pasting a token into every tool.
 
 [![CI](https://github.com/prosdevlab/auth-header-injector/actions/workflows/ci.yml/badge.svg)](https://github.com/prosdevlab/auth-header-injector/actions/workflows/ci.yml)
-![Chrome Version](https://img.shields.io/badge/chrome-v114+-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-## Features
+- **By site:** a rule names a site, and optionally a path. It covers that site only, or the site and its
+  subdomains.
+- **Bearer, Basic or as is:** paste a token, give a user name and password, or write the whole header value.
+- **This page:** the side panel shows which rule's header Chrome added on the tab you're on, from Chrome's own
+  record.
+- **Stays on your computer:** rules and tokens are kept in Chrome's local storage. Nothing is tracked, and nothing
+  is sent anywhere but the header itself, to the sites you name.
 
-- 🎯 **Pattern-based matching** - Target specific domains or subdomains
-- 🔐 **Bearer token injection** - Auto-inject `Authorization` headers
-- 📊 **Real-time tracking** - See which requests are being intercepted
-- 🎨 **Side panel UI** - Context-aware, stays open while browsing
-- ⚡ **Event-driven** - Minimal performance impact with smart caching
-- 🌓 **Dark mode** - Chrome DevTools-inspired aesthetic
+## Install
 
-## Installation
+Install **Auth HI!** from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/auth-hi/ddiooflfafaohgaanacpenialdamjckb). Chrome keeps
+it up to date.
 
-### From Chrome Web Store
+To build it yourself, see [Development](#development).
 
-Install **Auth HI!** from the [Chrome Web Store](https://chromewebstore.google.com/detail/auth-hi/ddiooflfafaohgaanacpenialdamjckb) and click **Add to Chrome**. Chrome keeps it up to date.
+## Get started
 
-### From Source
+1. Click the Auth HI! icon in Chrome's toolbar. The side panel opens.
+2. **Add your first rule.** Name the site that receives the token: often that's your API, such as
+   `api.example.com`, not the page you're on.
+3. Choose the kind of token and paste it. It stays hidden after you save.
+4. Use the page as usual. Under **This page**, press **Refresh** to see which rule Chrome added a header with on
+   that tab.
 
-You'll need Node.js 26 (the version in `.nvmrc`; `nvm use` picks it up) and pnpm.
+The switch at the top turns every rule off at once. Your rules are kept.
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/prosdevlab/auth-header-injector.git
-   cd auth-header-injector
-   ```
+## How rules match
 
-2. **Install dependencies**
-   ```bash
-   pnpm install
-   ```
-
-3. **Build the extension**
-   ```bash
-   pnpm build
-   ```
-
-4. **Load in Chrome**
-   - Open `chrome://extensions/`
-   - Enable "Developer mode"
-   - Click "Load unpacked"
-   - Select the `dist` folder
+A rule adds its header to requests a page makes, with `fetch` or `XMLHttpRequest`, to the addresses it covers.
+Opening a page in the address bar doesn't send the header, and neither do images, scripts or stylesheets.
 
-### Development Mode
+### Site
 
-```bash
-pnpm dev
-```
+| Site | Choice | Covers | Doesn't cover |
+| --- | --- | --- | --- |
+| `api.example.com` | This site only | `api.example.com` | `v2.api.example.com`, `example.com` |
+| `example.com` | This site and its subdomains | `example.com`, `api.example.com`, `www.example.com` | `example.org` |
+| `localhost:3000` | This site only | `localhost:3000` | `localhost:8080` |
 
-This starts a watch server that auto-rebuilds on file changes. Reload the extension in Chrome to see updates.
+A site matches from the start of the host name, so a rule for `example.com` never matches an address that only
+mentions it, such as `other.site/?next=example.com`. It covers `http` and `https`.
 
-## Usage
+### Path
 
-### Quick Start
+A path narrows a rule to part of a site, and ends at a path boundary:
 
-1. **Open the side panel**
-   - Click the extension icon in Chrome toolbar
-   - Side panel opens on the right
+| Site and path | Covers | Doesn't cover |
+| --- | --- | --- |
+| `api.example.com` `/admin` | `/admin`, `/admin/users`, `/admin?page=2` | `/administrator` |
+| `api.example.com` `/v1/` | `/v1/users` | `/v1` |
+| `api.example.com` `/files*` | `/files`, `/files2`, `/files/a` | `/file` |
 
-2. **Enable the extension**
-   - Toggle "Enable extension" at the top
+Leave the path empty to cover every path.
 
-3. **Add your first rule**
-   - Click "Add Rule"
-   - Enter a URL pattern (e.g., `*.api.example.com`)
-   - Paste your auth token
-   - Add an optional label
-
-4. **Browse and verify**
-   - Navigate to a page that makes API calls
-   - See real-time request counts in the context bar
-   - Verify rules are "active" (intercepting requests)
-
-## URL Pattern Best Practices
-
-### Understanding Pattern Matching
-
-The extension uses Chrome's `urlFilter` syntax with wildcard support. Here are common patterns and what they match:
-
-#### ✅ Recommended Patterns
-
-| Pattern | Matches | Example URLs |
-|---------|---------|--------------|
-| `*example.com` | Base domain + all subdomains | `example.com`<br>`api.example.com`<br>`www.example.com` |
-| `*.example.com` | **Only** subdomains | `api.example.com`<br>`www.example.com`<br>❌ `example.com` |
-| `api.example.com` | Exact subdomain only | `api.example.com`<br>❌ `example.com`<br>❌ `www.example.com` |
-| `*://api.example.com/*` | Explicit URL match | `https://api.example.com/users`<br>`http://api.example.com/auth` |
-
-#### ⚠️ Common Mistakes
-
-```bash
-# ❌ Won't match base domain
-Pattern: *.github.com
-Requests to: github.com/api/...  # Not matched!
-
-# ✅ Matches base domain + subdomains
-Pattern: *github.com
-Requests to: github.com/api/...  # Matched!
-Requests to: api.github.com/...  # Matched!
-```
-
-A pattern that starts with a site matches that site and its subdomains, from the start of the domain:
-`api.github.com` never matches an address that only mentions it, such as in a query string. When two
-rules match, the one with the longer path wins.
-
-#### 🎯 Real-World Examples
-
-**GitHub**
-```
-Pattern: *github.com
-Matches:
-  ✅ https://github.com/api/...
-  ✅ https://api.github.com/...
-  ❌ https://other.site/?next=github.com (only mentions it)
-```
-
-**Multi-environment API**
-```
-Pattern: *.lytics.io
-Label: Lytics (All Environments)
-Matches:
-  ✅ https://api.lytics.io/...
-  ✅ https://c.lytics.io/...
-  ✅ https://lytics.io (the domain itself, since 0.1.3)
-```
-
-**Staging Only**
-```
-Pattern: api.staging.example.com
-Label: Staging API
-Matches:
-  ✅ https://api.staging.example.com/users
-  ❌ https://api.example.com (production)
-```
-
-### Testing Your Patterns
-
-1. **Add the rule** with your pattern
-2. **Use the target site**, so it makes the requests your rule covers
-3. **Open the side panel and press Refresh** under "This page": it lists each rule Chrome added a header
-   with on that tab, from Chrome's own record
-
-If you don't see matches, your pattern might be too narrow (e.g., using `*.domain.com` when you need `*domain.com`).
-
-## Architecture
-
-### Tech Stack
-
-- **Manifest V3** - Latest Chrome extension API
-- **React 19** - UI framework
-- **Shadcn UI** - Component library (Radix UI + Tailwind)
-- **Vite** - Build tool with watch mode
-- **TypeScript** - Type safety
-- **Vitest** - Unit testing
-
-### Key Components
-
-```
-src/
-├── background/          # Service worker
-│   ├── index.ts        # Wires the modules: startup, messages, the action click
-│   ├── storage.ts      # Rules and the switch in local storage; the copy from sync
-│   ├── changes.ts      # One change from the panel, applied to the stored rules
-│   ├── rules.ts        # Stored rules to Chrome rules: filters, priorities, ties
-│   ├── apply.ts        # Rebuilds Chrome's rules, one change at a time
-│   ├── matched.ts      # The rules Chrome applied on a tab ("This page")
-│   └── utils/
-│       ├── filters.ts            # Chrome's filter syntax: accepted? matches an address?
-│       └── patterns.ts           # Typed patterns: specificity, 0.1.3's filters
-├── panel/              # Side panel UI
-│   ├── components/     # React components
-│   ├── hooks/          # Custom React hooks
-│   ├── stores/         # What the panel follows from Chrome, for useSyncExternalStore
-│   ├── utils/          # Pure functions
-│   └── App.tsx         # Main app
-└── shared/             # Shared types & utilities
-```
-
-### Data Flow
-
-1. **User adds rule** → Saved to `chrome.storage.sync`
-2. **Storage change event** → Updates rule cache in service worker
-3. **Request interceptor** → Injects `Authorization: Bearer {token}` via `declarativeNetRequest`
-4. **This page** → The side panel asks Chrome which rules it applied on the tab
-   (`declarativeNetRequest.getMatchedRules`). Auth HI! doesn't watch or count requests itself.
-
-### Performance Optimizations
-
-- ✅ **Chrome adds the headers** - `declarativeNetRequest` rules, so no code runs per request
-- ✅ **Event-driven UI** - Updates via `chrome.storage.onChanged`, no polling
-
-## Security & Privacy
-
-### Data Storage
-
-- **All data is stored locally** on your device using Chrome's sync storage
-- **No external servers** - No data is transmitted to any third-party services
-- **No analytics or tracking** - We don't collect any usage data
-- **Open source** - Full code transparency for security auditing
-
-### Token Security
-
-- Tokens are stored in Chrome's encrypted sync storage
-- Never logged or transmitted except to your configured domains
-- Visible only when you explicitly choose to show them
-- Synced securely across your Chrome instances (if Chrome sync is enabled)
-
-### Permissions Explained
-
-We require these permissions for core functionality:
-
-- `declarativeNetRequest` - Inject authentication headers into matching requests
-- `declarativeNetRequestFeedback` - Show which rules Chrome applied on a tab ("This page")
-- `storage` - Store your rules and tokens locally
-- `tabs` - Detect current page URL for context-aware UI
-- `sidePanel` - Display the extension interface
-- `host_permissions (<all_urls>)` - Allow header injection on domains you configure
-
-## API & Permissions
-
-### Required Permissions
-
-```json
-{
-  "permissions": [
-    "declarativeNetRequest",          // Inject headers
-    "declarativeNetRequestFeedback",  // "This page": the rules Chrome applied
-    "storage",                        // Persist rules
-    "tabs",                           // Get current tab URL
-    "sidePanel"                       // Side panel UI
-  ],
-  "host_permissions": [
-    "<all_urls>"              // Match any domain
-  ]
-}
-```
-
-### Storage Schema
-
-**Sync Storage** (rules, synced across devices)
-```typescript
-{
-  auth_rules: AuthRule[]
-}
-
-interface AuthRule {
-  id: string;
-  pattern: string;      // URL pattern
-  token: string;        // Bearer token
-  label?: string;       // Optional label
-  enabled: boolean;
-  createdAt: number;
-  updatedAt: number;
-}
-```
-
-## Development
-
-### Commands
-
-```bash
-# Install dependencies
-pnpm install
-
-# Start dev server (watch mode)
-pnpm dev
-
-# Build for production
-pnpm build
-
-# Run tests
-pnpm test
-
-# Run tests in watch mode
-pnpm test:watch
-
-# Lint & format
-pnpm lint
-pnpm format
-
-# Type check
-pnpm type-check
-
-# End-to-end: the built extension in a real Chromium, with Playwright Test (tests/e2e/*.spec.ts)
-# Once per machine: pnpm exec playwright install chromium
-pnpm build && pnpm test:e2e
-```
-
-Releasing a new version: see [RELEASING.md](RELEASING.md).
-
-### Project Scripts
-
-- `dev` - Vite watch mode with auto-rebuild
-- `build` - Production build to `dist/`
-- `test` - Run Vitest tests
-- `lint-staged` - Pre-commit hooks (Biome + TypeScript)
-
-### Adding a New Feature
-
-1. **Update types** in `src/shared/types.ts`
-2. **Add business logic** in `src/background/` or hooks
-3. **Update UI** in `src/panel/components/`
-4. **Write tests** in `tests/` or colocated `.test.ts`
-5. **Update README** with usage docs
-
-## Testing
-
-### Running Tests
-
-```bash
-# Run all tests
-pnpm test
-
-# Watch mode
-pnpm test:watch
-
-# With coverage
-pnpm test -- --coverage
-```
-
-### Test Structure
-
-```
-tests/
-├── setup.ts            # Global test setup (Chrome API mocks)
-└── src/
-    └── background/
-        └── plugins/
-            ├── chromeStorage.test.ts
-            ├── patternMatcher.test.ts
-            └── requestInterceptor.test.ts
-```
-
-Tests use **Vitest** with mocked Chrome APIs. See `tests/setup.ts` for mock implementations.
+### When two rules match
+
+Each request gets one header: the most specific rule's. A rule is more specific when it names more of the host
+(`api.example.com` beats `example.com`), more of the path (`/v1/admin` beats `/v1`), or covers this site only.
+When two rules are equally specific, the sheet asks which one wins, and **Try an address** shows which rule's
+header an address would get.
+
+### Advanced: write the filter yourself
+
+**Advanced** in the rule sheet takes Chrome's own
+[URL filter syntax](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#property-RuleCondition-urlFilter),
+such as `||example.com/api/*/users`. Use it when a site and a path can't say what you mean. The sheet checks
+the filter as Chrome will, and **Try an address** works here too.
+
+## Kinds of token
+
+| Kind | You give | Header sent |
+| --- | --- | --- |
+| **Bearer** | a token | `Authorization: Bearer <token>` |
+| **Basic** | a user name and a password | `Authorization: Basic <base64 of user:password>` |
+| **As is** | the whole value | `Authorization: <value>`, such as `Token abc123` |
+
+For Bearer, paste only the token, not the word `Bearer`.
+
+## Privacy and permissions
+
+Rules and tokens are stored in Chrome's local storage, on this computer. They don't sync to your other
+computers. Auth HI! sends a token only as the `Authorization` header, to the sites its rule names. It collects no
+usage data, has no analytics, and makes no requests of its own.
+
+| Permission | Why |
+| --- | --- |
+| `declarativeNetRequest` | To ask Chrome to add the header to the requests your rules cover. Chrome adds it; no Auth HI! code sees the requests. |
+| `declarativeNetRequestFeedback` | For **This page**: to read Chrome's record of which rules it applied on a tab. |
+| `storage` | To keep your rules and tokens on this computer. |
+| `tabs` | To show the address of the tab you're on, under **This page**. |
+| `sidePanel` | To show Auth HI! in Chrome's side panel. |
+| Access to all sites | Chrome adds a header only on sites the extension can access. Auth HI! adds one only on the sites your rules name. |
+
+The [privacy policy](https://auth-hi.prosdevlab.com/privacy) has the details.
+
+### Updating from 0.1.x
+
+Version 2 copies your rules and the on/off switch from Chrome sync once, the first time it starts, and shows what
+changed. From then on, rules stay on each computer. The copy in Chrome sync is left as it was, so a computer still
+on 0.1.x keeps working. Every copied rule covers its site and subdomains, as it did before.
 
 ## Troubleshooting
 
-### Rules not matching requests
+**This page says no header was added.**
 
-**Problem:** You added a rule but "This page" doesn't list it after Refresh.
+- Use the page, then press **Refresh**: Chrome keeps about five minutes of its record.
+- The page may call an API at another address. Check the requests in DevTools' Network tab, and add a rule for
+  the host they go to.
+- Check that the rule and the switch at the top are on.
+- Only requests made with `fetch` or `XMLHttpRequest` get the header, not the page itself.
 
-**Solutions:**
-1. Check your pattern - use `*domain.com` instead of `*.domain.com` if targeting the base domain
-2. Ensure the rule is **enabled** (toggle in the rules list)
-3. Ensure the **extension is enabled** (toggle at top)
-4. Press Refresh soon after using the page: Chrome keeps about five minutes of matches
-5. Verify the site makes API calls (some sites use GraphQL or WebSockets)
+**A rule is marked as refused.** Chrome refused the set of rules, so none is applied. The panel names the rule
+and its reason; edit it or turn it off.
 
-### Extension not injecting headers
+**The header arrives, but the server rejects it.** Check the kind: a Bearer token shouldn't start with `Bearer`,
+and a server that expects a different prefix, such as `Token`, needs **As is**.
 
-**Problem:** Rules show active but headers aren't being sent.
+## Development
 
-**Solutions:**
-1. Check `chrome://extensions` for errors
-2. Ensure pattern uses correct syntax (test with `*://domain.com/*`)
-3. Verify token format (should be just the token, NOT `Bearer {token}`)
-4. Check Network tab in DevTools → Request headers
-5. Some sites block extension-injected headers (rare, but possible)
+You'll need Node.js 26 (the version in `.nvmrc`; `nvm use` picks it up) and pnpm.
 
-### Service Worker crashes
+```bash
+git clone https://github.com/prosdevlab/auth-header-injector.git
+cd auth-header-injector
+pnpm install
+pnpm build        # into dist/
+```
 
-**Problem:** Extension stops working after a while.
+In `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose `dist/`. `pnpm dev`
+rebuilds on every change; reload the extension to see it.
 
-**Solutions:**
-1. Chrome kills idle service workers after ~30s (normal behavior)
-2. Extension auto-restarts on next event (opening side panel, new request)
-3. Check for errors in Service Worker console
-4. Reload extension if persistent issues
+Before opening a pull request, run the checks CI runs:
 
-## Contributing
+```bash
+pnpm lint && pnpm type-check && pnpm test && pnpm build
+pnpm exec playwright install chromium   # once per machine
+pnpm test:e2e                           # the built extension, in a real Chromium
+```
 
-Contributions welcome! Please:
+[AGENTS.md](AGENTS.md) describes the code, how it works and the project's rules, for people and coding agents.
+[RELEASING.md](RELEASING.md) has the release steps. Commit messages follow
+[Conventional Commits](https://www.conventionalcommits.org/).
 
-1. Fork the repo
-2. Create a feature branch (`git checkout -b feat/amazing-feature`)
-3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
-4. Push to the branch (`git push origin feat/amazing-feature`)
-5. Open a Pull Request
-
-### Commit Convention
-
-We use [Conventional Commits](https://www.conventionalcommits.org/):
-
-- `feat:` - New feature
-- `fix:` - Bug fix
-- `docs:` - Documentation changes
-- `style:` - Code style changes (formatting, no logic change)
-- `refactor:` - Code refactoring
-- `test:` - Adding/updating tests
-- `chore:` - Maintenance tasks
-
-## Roadmap
-
-- [ ] Export/import rules as JSON
-- [ ] Multiple auth header types (API-Key, Basic Auth, Custom)
-- [ ] Rule templates for popular APIs (GitHub, AWS, etc.)
-- [ ] Request/response logging
-- [ ] Statistics dashboard
-- [ ] Cloud sync with encryption
+Questions and bugs: [GitHub Issues](https://github.com/prosdevlab/auth-header-injector/issues).
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) for details
-
-## Support
-
-- **Issues:** [GitHub Issues](https://github.com/prosdevlab/auth-header-injector/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/prosdevlab/auth-header-injector/discussions)
-- **Repository:** [github.com/prosdevlab/auth-header-injector](https://github.com/prosdevlab/auth-header-injector)
-
-## Acknowledgments
-
-- [Shadcn UI](https://ui.shadcn.com/) - Component library
-- [Material Symbols](https://fonts.google.com/icons) - Icon set
-- [Chrome Extensions Docs](https://developer.chrome.com/docs/extensions/) - API reference
-
----
-
-**Built with ❤️ for developers who live in the browser**
-
-**Free & Open Source** • MIT License • [ProsDevLab](https://github.com/prosdevlab)
-
+[MIT](LICENSE)
