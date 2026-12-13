@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { TextField } from '@/components/ui/text-field';
 import { cn } from '@/shared/lib/utils';
 import type { AuthScheme, Rule } from '@/shared/types';
+import { FILTERS_URL } from '../links';
 import { lastFour } from '../utils/ruleText';
 import {
   coverageOf,
@@ -26,7 +27,6 @@ import {
   toRuleInput,
   tryAddress,
 } from '../utils/sheet';
-import { HOW_RULES_MATCH_URL } from './PanelFooter';
 
 interface RuleSheetProps {
   /** The id the rule has, or will have once saved. */
@@ -213,7 +213,7 @@ export function RuleSheet({
                 errorAt('filter') ? (
                   <>
                     {errorAt('filter')}{' '}
-                    <a href={HOW_RULES_MATCH_URL} target="_blank" rel="noreferrer">
+                    <a href={FILTERS_URL} target="_blank" rel="noreferrer">
                       See how filters are written.
                     </a>
                   </>
