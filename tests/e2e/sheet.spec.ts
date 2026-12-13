@@ -149,8 +149,24 @@ test('Edit turns a rule off, replaces its token and deletes it', async ({
   await expect.poll(() => extension.header(origin)).toBe('Bearer second-token-5678');
 
   await edit();
+  // Records whether the first-run screen shows at any moment, however briefly.
+  await panel.evaluate(() => {
+    const seen = window as unknown as { sawFirstRun: boolean };
+    seen.sawFirstRun = false;
+    new MutationObserver(() => {
+      if (document.body.textContent?.includes('Add your token to the requests you choose')) {
+        seen.sawFirstRun = true;
+      }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
   await panel.getByRole('button', { name: 'Delete rule' }).click();
-  await expect(panel.getByRole('heading', { name: /All rules/ })).toBeHidden();
+  // The rule stays listed as deleted, with Undo, until the panel closes.
+  await expect(panel.getByRole('dialog')).toBeHidden();
+  await expect(panel.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: 'All rules: 0' })).toBeVisible();
+  expect(
+    await panel.evaluate(() => (window as unknown as { sawFirstRun: boolean }).sawFirstRun),
+  ).toBe(false);
   await extension.settle();
   expect(await extension.header(origin)).toBeNull();
   await panel.close();
