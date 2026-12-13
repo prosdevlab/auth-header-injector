@@ -3,7 +3,14 @@
 How a new version of Auth HI! reaches the Chrome Web Store. Chrome updates every installed copy automatically once
 the store approves a version, so the checks before the upload are the last chance to catch a problem.
 
-## 1. Bump the version
+## 1. Check the privacy policy
+
+Read the [privacy policy](https://auth-hi.prosdevlab.com/privacy) against the code being released: what the
+extension stores and where, what it sends and to whom, and each permission in `src/manifest.json`. If the code
+changed any of them, update the policy on the site first, and publish it before the upload. The store's Privacy
+tab certifies that the two match.
+
+## 2. Bump the version
 
 Set the same version in both files, in its own commit:
 
@@ -12,7 +19,7 @@ Set the same version in both files, in its own commit:
 
 Commit it as `chore: release X.Y.Z`, in the pull request with the change it releases or right after it.
 
-## 2. Merge, then check `main`
+## 3. Merge, then check `main`
 
 Merge the pull request on GitHub (**Rebase and merge** keeps each commit). Then:
 
@@ -25,7 +32,7 @@ pnpm install && pnpm build && pnpm test:e2e       # the built extension, in a re
 Don't tag until both files say the new version on `main`. A tag on the wrong commit releases the old code under the
 new number.
 
-## 3. Tag
+## 4. Tag
 
 ```bash
 git tag -a vX.Y.Z -m "vX.Y.Z: <one line on what changed>"
@@ -35,7 +42,7 @@ git push origin vX.Y.Z
 The tag runs `.github/workflows/release.yml`: lint, type-check, unit tests, build, the end-to-end tests, then a
 GitHub release with `auth-hi-X.Y.Z.zip` attached and notes generated from the commits.
 
-## 4. Check the zip
+## 5. Check the zip
 
 Download `auth-hi-X.Y.Z.zip` from the release and check that its `manifest.json` says X.Y.Z. To test the exact file
 you'll upload:
@@ -46,7 +53,7 @@ pnpm exec playwright install chromium               # once per machine
 AUTH_HI_EXTENSION=/tmp/auth-hi-X.Y.Z pnpm test:e2e
 ```
 
-## 5. Upload to the Chrome Web Store
+## 6. Upload to the Chrome Web Store
 
 In the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole), signed in with the
 account that owns the listing:
@@ -58,7 +65,7 @@ account that owns the listing:
    release-notes field of its own.
 3. **Privacy**: if the update changes what the extension stores, sends or asks permission for, update the
    single-purpose statement, each permission's justification and the data-usage answers so they match the
-   [privacy policy](https://prosdevlab.com/auth-hi/privacy). The form certifies that they do.
+   [privacy policy](https://auth-hi.prosdevlab.com/privacy). The form certifies that they do.
 4. **Submit for review.** Leave "only contains changes to safe static rules for declarativeNetRequest" unticked:
    Auth HI! builds its rules at runtime, so that box never describes an update. Tick "Publish automatically
    after it has passed review".
@@ -66,3 +73,16 @@ account that owns the listing:
 The store says review can take up to several weeks; broad permissions slow it. Once it's approved, Chrome
 updates everyone. **Roll back to previous version**, on the Package tab, rolls back the live version; it does
 not cancel a pending review.
+
+## Rolling back from 2.x to 0.1.3
+
+**Roll back to previous version** puts 0.1.3 back on every computer. What that means for people's rules:
+
+- **It brings back** the rules 0.1.3 kept in Chrome sync, tokens included, as they were when 2.x copied them.
+  2.x never writes sync, so that copy is untouched.
+- **It loses** every change made in 2.x: rules added, edited or deleted there live only in 2.x's local storage,
+  which 0.1.3 doesn't read.
+- **Going forward again,** 2.x doesn't copy again: the copy from sync ran once and set `migrated_v2`. Rules
+  added or edited on 0.1.3 in the meantime aren't brought across, and the 2.x rules come back as they were.
+
+Say so in the store listing's "What's new" when rolling back, so people know to re-enter what they changed.
