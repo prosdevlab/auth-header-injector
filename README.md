@@ -22,6 +22,9 @@ Install **Auth HI!** from the
 [Chrome Web Store](https://chromewebstore.google.com/detail/auth-hi/ddiooflfafaohgaanacpenialdamjckb). Chrome keeps
 it up to date.
 
+The official extension's ID is `ddiooflfafaohgaanacpenialdamjckb`; you can see it at `chrome://extensions` with
+Developer mode on.
+
 To build it yourself, see [Development](#development).
 
 ## Get started
