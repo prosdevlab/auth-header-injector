@@ -1,8 +1,16 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Icon, type IconName } from '@/components/ui/icon';
+import { Notice } from '@/components/ui/notice';
 import type { Rule } from '@/shared/types';
-import { type Changes, type Refusal, refusalTitle, rulesCount } from '../utils/recovery';
+import {
+  type Changes,
+  namesText,
+  type Refusal,
+  refusalTitle,
+  rulesCount,
+  skippedTitle,
+} from '../utils/recovery';
 
 /**
  * Once after updating from 0.1.x: what came across, that tokens stay on this computer now, and the rules
@@ -96,36 +104,90 @@ export function ChromeRefused({
 }) {
   const { rule } = refusal;
   return (
-    <div className="mx-4 mt-3 mb-1">
-      <div
-        role="alert"
-        className="flex gap-2.5 rounded-lg bg-error-container p-3 leading-normal text-on-error-container"
+    <Notice
+      tone="error"
+      icon="error"
+      urgent
+      title={refusalTitle(refusal)}
+      actions={rule ? <FixActions rule={rule} onTurnOff={onTurnOff} onEdit={onEdit} error /> : null}
+    >
+      <span>
+        So Auth HI! stopped adding every header until it's fixed. Your rules and tokens are kept.
+      </span>
+      <span>Chrome's reason: {refusal.reason}.</span>
+    </Notice>
+  );
+}
+
+/**
+ * Rules left out because their tokens have line breaks, which Chrome would refuse with every rule: the
+ * others still work. One rule can be turned off or edited from here; several are named, and Show them
+ * scrolls to the first. Already there when the panel opens, so a section, not an alert.
+ */
+export function LineBreaks({
+  skipped,
+  onTurnOff,
+  onEdit,
+  onShow,
+}: {
+  skipped: Rule[];
+  onTurnOff: (rule: Rule) => void;
+  onEdit: (rule: Rule) => void;
+  onShow: (rule: Rule) => void;
+}) {
+  const [first] = skipped;
+  if (!first) return null;
+  const one = skipped.length === 1;
+  return (
+    <Notice
+      tone="warning"
+      icon="warning"
+      title={skippedTitle(skipped)}
+      actions={
+        one ? (
+          <FixActions rule={first} onTurnOff={onTurnOff} onEdit={onEdit} />
+        ) : (
+          <Button variant="secondary" onClick={() => onShow(first)}>
+            Show them
+          </Button>
+        )
+      }
+    >
+      {one ? (
+        <span>The other rules still work. Fix the token to use it again.</span>
+      ) : (
+        <span>{namesText(skipped)}. The other rules still work.</span>
+      )}
+    </Notice>
+  );
+}
+
+/** Turn that rule off, or edit it: a notice's two ways out for one rule. */
+function FixActions({
+  rule,
+  onTurnOff,
+  onEdit,
+  error,
+}: {
+  rule: Rule;
+  onTurnOff: (rule: Rule) => void;
+  onEdit: (rule: Rule) => void;
+  /** On the error colour, the link takes its text colour. */
+  error?: boolean;
+}) {
+  return (
+    <>
+      <Button
+        variant="link"
+        className={error ? 'px-4 text-on-error-container' : 'px-4'}
+        onClick={() => onTurnOff(rule)}
       >
-        <Icon name="error" />
-        <div className="flex flex-1 flex-col gap-1.5">
-          <strong>{refusalTitle(refusal)}</strong>
-          <span>
-            So Auth HI! stopped adding every header until it's fixed. Your rules and tokens are
-            kept.
-          </span>
-          <span>Chrome's reason: {refusal.reason}.</span>
-          {rule ? (
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                variant="link"
-                className="px-4 text-on-error-container"
-                onClick={() => onTurnOff(rule)}
-              >
-                Turn that rule off
-              </Button>
-              <Button variant="secondary" onClick={() => onEdit(rule)}>
-                Edit rule
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    </div>
+        {error ? 'Turn that rule off' : 'Turn off'}
+      </Button>
+      <Button variant="secondary" onClick={() => onEdit(rule)}>
+        Edit rule
+      </Button>
+    </>
   );
 }
 

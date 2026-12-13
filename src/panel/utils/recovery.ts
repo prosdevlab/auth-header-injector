@@ -3,6 +3,7 @@
  * an update changed. Pure.
  */
 
+import { readable } from '@/background/rules';
 import type { ApplyError, Rule, WhatsNew } from '@/shared/types';
 import { nameOf } from './sheet';
 
@@ -40,7 +41,8 @@ const REASONS: Array<[RegExp, string]> = [
 ];
 
 export const refusalOf = (error: ApplyError | null, rules: Rule[]): Refusal | null => {
-  if (!error) return null;
+  // Rules left out for their token aren't a refusal: the others still apply.
+  if (!error || error.skippedRuleIds) return null;
   const rule = rules.find((r) => r.id === error.ruleId);
   const known = REASONS.find(([pattern]) => pattern.test(error.message));
   return { ...(rule ? { rule } : {}), reason: known ? known[1] : error.message };
@@ -72,3 +74,39 @@ export const changesOf = (whatsNew: WhatsNew | null, rules: Rule[]): Changes | n
 
 /** "1 rule" or "4 rules". */
 export const rulesCount = (n: number): string => `${n} ${n === 1 ? 'rule' : 'rules'}`;
+
+/**
+ * Why a rule isn't used, as its row says: made by a later release (`newer`), or left out because its token
+ * has a line break (`skipped`). Undefined for a rule in use, or simply off.
+ */
+export type Unused = 'newer' | 'skipped';
+
+export const unusedOf = (rule: Rule, skippedIds: readonly string[]): Unused | undefined =>
+  !readable(rule) ? 'newer' : skippedIds.includes(rule.id) ? 'skipped' : undefined;
+
+/** The rules the header counts as adding headers: on, readable, and not left out. */
+export const inUse = (rules: Rule[], skippedIds: readonly string[]): number =>
+  rules.filter((rule) => rule.enabled && unusedOf(rule, skippedIds) === undefined).length;
+
+/** The ids of the rules left out for their token, from the stored apply error. */
+export const skippedIdsOf = (error: ApplyError | null): string[] => error?.skippedRuleIds ?? [];
+
+/** The rules left out for their token that are still listed, in list order. */
+export const skippedRules = (rules: Rule[], skippedIds: readonly string[]): Rule[] =>
+  rules.filter((rule) => readable(rule) && skippedIds.includes(rule.id));
+
+/** The line-break notice's heading: one rule by name, or how many. */
+export const skippedTitle = (skipped: Rule[]): string => {
+  const [only] = skipped;
+  return skipped.length === 1 && only
+    ? `"${nameOf(only)}" isn't sent: its token has a line break`
+    : `${skipped.length} rules aren't sent: their tokens have line breaks`;
+};
+
+/** Names in quotes, as a sentence lists them: "A", "A" and "B", or "A", "B" and "C". */
+export const namesText = (rules: Rule[]): string => {
+  const names = rules.map((rule) => `"${nameOf(rule)}"`);
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+};

@@ -307,3 +307,10 @@ describe('rules this release leaves alone', () => {
     expect(skippedForValue([{ ...broken, enabled: false }])).toEqual([]);
   });
 });
+
+describe("ties with a later release's rule", () => {
+  it('leaves it out: it is never applied, so it ties with nothing', () => {
+    const later = { ...rule('later', 'a.com'), needs: 2 } as Rule;
+    expect(findTies([rule('a', 'a.com'), later])).toEqual([]);
+  });
+});

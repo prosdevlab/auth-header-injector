@@ -190,10 +190,11 @@ export interface Tie {
 /**
  * Pairs of enabled rules a person should order: the same `site`, `path` and `filter`, or the same
  * specificity on hosts and paths that overlap (`example.com/v1` and `api.example.com` both match
- * `api.example.com/v1`). The winner is the rule Chrome applies today.
+ * `api.example.com/v1`). The winner is the rule Chrome applies today. A rule from a later release isn't
+ * applied, so it ties with nothing.
  */
 export function findTies(rules: Rule[]): Tie[] {
-  const enabled = rules.filter((rule) => rule.enabled);
+  const enabled = rules.filter((rule) => rule.enabled && readable(rule));
   const ties: Tie[] = [];
   enabled.forEach((a, i) => {
     for (const b of enabled.slice(i + 1)) {

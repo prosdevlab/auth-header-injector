@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Rule } from '@/shared/types';
-import { changesOf, refusalOf, refusalTitle, rulesCount, withDeleted } from './recovery';
+import {
+  changesOf,
+  inUse,
+  namesText,
+  refusalOf,
+  refusalTitle,
+  rulesCount,
+  skippedRules,
+  skippedTitle,
+  unusedOf,
+  withDeleted,
+} from './recovery';
 import { coverText, kindText, statusLine } from './ruleText';
 
 const rule = (id: string, extra: Partial<Rule> = {}): Rule => ({
@@ -114,5 +125,47 @@ describe('changesOf', () => {
 
   it('counts rules in words', () => {
     expect([rulesCount(1), rulesCount(4)]).toEqual(['1 rule', '4 rules']);
+  });
+});
+
+describe("rules this version can't use", () => {
+  const newer = rule('newer', { needs: 2 });
+  const broken = rule('broken', { label: 'Partner sandbox' });
+
+  it('says why a rule is unused: a later release made it, or it was left out for its token', () => {
+    expect(unusedOf(newer, [])).toBe('newer');
+    expect(unusedOf(broken, ['broken'])).toBe('skipped');
+    expect(unusedOf(rule('a'), ['broken'])).toBeUndefined();
+  });
+
+  it('counts only the rules in use in the header', () => {
+    const rules = [rule('a'), rule('off', { enabled: false }), newer, broken];
+    expect(inUse(rules, ['broken'])).toBe(1);
+  });
+
+  it('is not a refusal when rules were only left out', () => {
+    const error = { message: 'its token has a line break in it', ruleId: 'broken', at: 1 };
+    expect(refusalOf({ ...error, skippedRuleIds: ['broken'] }, [broken])).toBeNull();
+    expect(refusalOf(error, [broken])).not.toBeNull();
+  });
+
+  it('names one rule left out, or counts and lists several', () => {
+    const old = rule('old', { label: 'Old staging' });
+    expect(skippedTitle([broken])).toBe(
+      '"Partner sandbox" isn\'t sent: its token has a line break',
+    );
+    expect(skippedTitle([broken, old])).toBe("2 rules aren't sent: their tokens have line breaks");
+    expect(namesText([broken, old])).toBe('"Partner sandbox" and "Old staging"');
+    expect(namesText([broken, old, rule('c', { label: 'C' })])).toBe(
+      '"Partner sandbox", "Old staging" and "C"',
+    );
+  });
+
+  it('shows the last 4 characters of a token that ends with a line break', () => {
+    expect(kindText(rule('a', { token: 'old-token-0c4e\n' }))).toBe('Bearer, ends in 0c4e');
+  });
+
+  it('lists the rules left out that are still there, in list order', () => {
+    expect(skippedRules([rule('a'), broken], ['gone', 'broken'])).toEqual([broken]);
   });
 });

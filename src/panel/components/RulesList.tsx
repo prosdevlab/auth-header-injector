@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import type { Rule } from '@/shared/types';
-import type { Row } from '../utils/recovery';
+import { type Row, unusedOf } from '../utils/recovery';
 import { DeletedRow, RuleRow } from './RuleRow';
 
 interface RulesListProps {
@@ -10,6 +10,8 @@ interface RulesListProps {
   isEnabled: boolean;
   /** The rule Chrome refused, if it named one. */
   refusedId?: string | undefined;
+  /** The rules left out because their tokens have line breaks. */
+  skippedIds: readonly string[];
   onAddRule: () => void;
   onEditRule: (rule: Rule) => void;
   onDeleteRule: (rule: Rule) => void;
@@ -27,6 +29,7 @@ export function RulesList({
   rows,
   isEnabled,
   refusedId,
+  skippedIds,
   onAddRule,
   onEditRule,
   onDeleteRule,
@@ -62,6 +65,7 @@ export function RulesList({
               key={rule.id}
               rule={rule}
               refused={rule.id === refusedId}
+              unused={unusedOf(rule, skippedIds)}
               onToggle={(enabled) => onToggleRule(rule.id, enabled)}
               onEdit={() => onEditRule(rule)}
               onDelete={() => onDeleteRule(rule)}

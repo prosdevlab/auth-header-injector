@@ -1,4 +1,5 @@
-import { expect, rule, test } from './fixtures';
+import type { Rule } from '../../src/shared/types';
+import { expect, rule, test, v1Rule } from './fixtures';
 
 // The side panel's frame: Chrome's side panel can be as narrow as 320px.
 test('at 320px the panel has no horizontal scroll', async ({ extension }) => {
@@ -65,4 +66,87 @@ test('a change in one panel shows in another at once', async ({ extension, echoP
   await extension.add(rule('other', `127.0.0.1:${echoPort}`, 'other-token'));
   await expect(two.getByRole('heading', { name: 'All rules: 2' })).toBeVisible();
   await Promise.all([one.close(), two.close()]);
+});
+
+// After a rollback from a later release: its rule is listed, never used, and kept exactly as it was.
+test("a later release's rule has no switch, offers only Copy token and Delete, and Undo keeps it exact", async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  await extension.add(rule('mine', `${host}/mine`, 'mine-token-1234'));
+  const { rules_v2: stored } = (await extension.read('local', ['rules_v2'])) as {
+    rules_v2: Rule[];
+  };
+  const later = {
+    id: 'later',
+    chromeId: 500,
+    label: 'Staging preview',
+    site: host,
+    scheme: 'Raw',
+    token: 'later-token-7c1e',
+    enabled: true,
+    createdAt: 1,
+    updatedAt: 1,
+    needs: 2,
+    header: 'X-Api-Key',
+  };
+  await extension.write('local', { rules_v2: [...stored, later] });
+  await extension.restart();
+
+  const panel = await extension.openPanel();
+  await expect(panel.getByText('Adding headers with 1 of 2 rules')).toBeVisible();
+  await expect(panel.getByRole('switch', { name: 'Use Staging preview' })).toHaveCount(0);
+  const more = panel.getByRole('button', { name: 'More actions for Staging preview' });
+  await expect(more).toHaveAccessibleDescription(/Made by a newer Auth HI!, so it isn't used here/);
+
+  await more.click();
+  const row = panel.locator('li', { has: more });
+  await expect(row.getByRole('button')).toHaveText(['', 'Copy token', 'Delete']);
+
+  await row.getByRole('button', { name: 'Delete' }).click();
+  await panel.getByRole('button', { name: 'Undo' }).click();
+  await expect(more).toBeVisible();
+  const after = (await extension.read('local', ['rules_v2'])) as { rules_v2: Rule[] };
+  expect(after.rules_v2.find((r) => r.id === 'later')).toStrictEqual(later);
+  await panel.close();
+});
+
+// A token with a line break, as 0.1.x could store it: that rule alone is left out, and the sheet fixes it.
+test('a token with a line break is left out, the others still apply, and Remove the line break fixes it', async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  const other = `127.0.0.1:${echoPort}`;
+  await extension.add(rule('mine', host, 'mine-token-1234'));
+  await extension.write('sync', { auth_rules: [v1Rule('old', other, 'old-token-0c4e\n')] });
+
+  await expect.poll(() => extension.header(`http://${host}`)).toBe('Bearer mine-token-1234');
+  await extension.settle();
+  expect(await extension.header(`http://${other}`)).toBeNull();
+
+  const panel = await extension.openPanel();
+  const notice = panel.getByRole('region', {
+    name: `"${other}" isn't sent: its token has a line break`,
+  });
+  await expect(notice).toContainText('The other rules still work.');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(panel.getByText('Adding headers with 1 of 2 rules')).toBeVisible();
+  await expect(panel.getByText("Its token has a line break, so it isn't sent.")).toBeVisible();
+
+  await notice.getByRole('button', { name: 'Edit rule' }).click();
+  const fix = panel.getByRole('button', { name: 'Remove the line break' });
+  await expect(fix).toBeFocused();
+  await expect(
+    panel.getByText("This token ends with a line break, so Chrome can't send it."),
+  ).toBeVisible();
+  await fix.click();
+  await expect(panel.getByRole('button', { name: 'Save', exact: true })).toBeFocused();
+  await panel.keyboard.press('Enter');
+
+  await expect.poll(() => extension.header(`http://${other}`)).toBe('Bearer old-token-0c4e');
+  await expect(notice).toHaveCount(0);
+  await expect(panel.getByText('Adding headers with 2 of 2 rules')).toBeVisible();
+  await panel.close();
 });
