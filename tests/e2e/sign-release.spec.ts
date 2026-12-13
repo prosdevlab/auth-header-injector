@@ -37,13 +37,17 @@ test('sign-release.sh packs the release with the given key in a real Chromium', 
     writeFileSync(join(bin, 'pbcopy'), '#!/bin/sh\ncat >/dev/null\n');
     chmodSync(join(bin, 'gh'), 0o755);
     chmodSync(join(bin, 'pbcopy'), 0o755);
+    // Linux runners forbid Chromium's sandbox; Playwright launches it with --no-sandbox there too.
+    const chrome = join(bin, 'chrome');
+    writeFileSync(chrome, `#!/bin/sh\nexec "${chromium.executablePath()}" --no-sandbox "$@"\n`);
+    chmodSync(chrome, 0o755);
 
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       PATH: `${bin}:${process.env.PATH}`,
       TMPDIR: tmp,
-      CHROME: chromium.executablePath(),
+      CHROME: process.platform === 'linux' ? chrome : chromium.executablePath(),
     };
     delete env.CI;
     const result = spawnSync('bash', [join(ROOT, 'scripts', 'sign-release.sh'), version], {
