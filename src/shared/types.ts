@@ -54,7 +54,16 @@ export interface Rule {
   order?: number;
   createdAt: number;
   updatedAt: number;
+  /**
+   * The lowest reader that can apply this rule (`READER`); none is 1. A release meeting a rule above its
+   * own reader leaves it alone: it applies it to nothing and never rewrites it, so a rollback can't
+   * send a later release's token in the wrong header or lose what that release stored.
+   */
+  needs?: number;
 }
+
+/** The rules this release can read: every rule whose `needs` is at most this. */
+export const READER = 1;
 
 /**
  * v2's keys, in chrome.storage.local.
@@ -82,6 +91,11 @@ export interface ApplyError {
   /** The rule Chrome named, when it named one. */
   ruleId?: string;
   at: number;
+  /**
+   * The rules left out for a value Chrome would refuse, while the others were applied: every rule wasn't
+   * removed. `ruleId` is the first of them.
+   */
+  skippedRuleIds?: string[];
 }
 
 /**

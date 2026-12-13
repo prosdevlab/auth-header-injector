@@ -6,7 +6,7 @@
  */
 
 import type { ApplyError, Rule } from '../shared/types';
-import { MAX_RULES, toChromeRules } from './rules';
+import { MAX_RULES, skippedForValue, toChromeRules } from './rules';
 import { getApplyError, getEnabled, getRules, type StorageArea, setApplyError } from './storage';
 
 /** The part of chrome.declarativeNetRequest this module uses. */
@@ -36,7 +36,8 @@ export function createApply({ dnr, local, serial, now = Date.now }: Options) {
    * Replaces Chrome's rules with the enabled rules in storage, read afresh; with the switch off, removes
    * them all. If Chrome refuses the replacement, or there are too many rules, it fails closed: every rule
    * is removed, so a deleted or switched-off rule can't keep sending its token, and the error is stored.
-   * Rejects only if Chrome won't even remove the rules.
+   * A rule whose value Chrome would refuse is left out instead, and named in the stored error, so it
+   * can't turn the others off. Rejects only if Chrome won't even remove the rules.
    */
   async function rebuildNow(): Promise<RebuildResult> {
     const enabled = await getEnabled(local);
@@ -63,7 +64,18 @@ export function createApply({ dnr, local, serial, now = Date.now }: Options) {
       await setApplyError(local, error);
       return { status: 'failed', error };
     }
-    await clearError();
+    const skipped = skippedForValue(rules).map((rule) => rule.id);
+    const [first] = skipped;
+    if (first !== undefined) {
+      await setApplyError(local, {
+        message: SKIPPED,
+        ruleId: first,
+        at: now(),
+        skippedRuleIds: skipped,
+      });
+    } else {
+      await clearError();
+    }
     return { status: 'applied', count: addRules.length };
   }
 
@@ -76,6 +88,9 @@ export function createApply({ dnr, local, serial, now = Date.now }: Options) {
     rebuild: (): Promise<RebuildResult> => serial(rebuildNow),
   };
 }
+
+/** Why a rule was left out, as the panel shows Chrome's reasons: "Chrome's reason: …". */
+export const SKIPPED = 'its token has a line break in it';
 
 /** Chrome names a rule by its id ("Rule with id 3 ..."): the rule with that `chromeId`. */
 function toApplyError(cause: unknown, rules: Rule[], at: number): ApplyError {

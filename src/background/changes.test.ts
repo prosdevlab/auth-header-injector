@@ -361,3 +361,108 @@ describe('saveChange', () => {
     expect((await save(local, { type: 'DELETE_RULE', data: { id: 'r2' } }))?.saved).toBe(true);
   });
 });
+
+describe("a later release's rule", () => {
+  /** A rule 2.1 might store: a header name and page loads this release knows nothing of. */
+  const later = {
+    ...storedRule('later', 3, { order: 1 }),
+    needs: 2,
+    header: 'X-Api-Key',
+    pageChromeIds: [301],
+    futureField: { kept: true },
+  } as Rule;
+  const others = () => [storedRule('a', 1), later, storedRule('b', 2)];
+
+  it('survives every change to the other rules exactly as it was', () => {
+    const changes: RuleChange[] = [
+      add(input('new')),
+      { type: 'UPDATE_RULE', data: input('a', { site: 'x.com' }) },
+      { type: 'DELETE_RULE', data: { id: 'b' } },
+      { type: 'REORDER', data: { ids: ['b', 'later', 'a'] } },
+      { type: 'RESTORE_RULE', data: { rule: storedRule('c', 4), index: 0 } },
+      add(input('tied', { site: 'a.com' }), { winner: 'tied', loser: 'a' }),
+    ];
+    for (const change of changes) {
+      expect(rulesAfter(others(), change).find((rule) => rule.id === 'later')).toStrictEqual(later);
+    }
+  });
+
+  it('refuses an edit and a tie answer naming it, and allows a delete', () => {
+    const edit = changeRules(others(), { type: 'UPDATE_RULE', data: input('later') }, 9, 50);
+    expect(edit).toEqual({ error: expect.stringContaining('Made by a newer Auth HI!') });
+    const tie = changeRules(others(), add(input('new'), { winner: 'new', loser: 'later' }), 9, 50);
+    expect(tie).toEqual({ error: expect.stringContaining('Made by a newer Auth HI!') });
+    expect(rulesAfter(others(), { type: 'DELETE_RULE', data: { id: 'later' } })).toHaveLength(2);
+  });
+
+  it('comes back exactly as it was on Undo, even with a kind of token this release refuses', () => {
+    const newer = { ...later, scheme: 'ApiKey' } as unknown as Rule;
+    const restore: RuleChange = { type: 'RESTORE_RULE', data: { rule: newer, index: 1 } };
+    const rules = rulesAfter([storedRule('a', 1), storedRule('b', 2)], restore);
+    expect(rules[1]).toStrictEqual(newer);
+  });
+});
+
+describe('an edit keeps what a later release stored', () => {
+  it("keeps the fields this release doesn't know, and clears a known one the edit cleared", () => {
+    const stored = {
+      ...storedRule('a', 1, { label: 'Old name' }),
+      header: 'X-Api-Key',
+      pageChromeIds: [301],
+      futureField: 7,
+    } as Rule;
+
+    const [edited] = rulesAfter([stored], {
+      type: 'UPDATE_RULE',
+      data: input('a', { site: 'x.com' }),
+    });
+
+    expect(edited).toMatchObject({
+      site: 'x.com',
+      header: 'X-Api-Key',
+      pageChromeIds: [301],
+      futureField: 7,
+    });
+    expect(edited).not.toHaveProperty('label');
+  });
+});
+
+describe('a token with a line break', () => {
+  it.each([
+    ['Bearer', 'one\ntwo'],
+    ['Bearer', 'one\rtwo'],
+    ['Raw', 'one\u0000two'],
+  ] as const)('is refused for %s, as Chrome would refuse every rule with it', (scheme, token) => {
+    const changed = changeRules([], add({ ...input('a'), scheme, token }), 9, 50);
+    expect(changed).toEqual({
+      error: 'This token has a line break in it. Paste it again on one line.',
+    });
+  });
+
+  it('is fine as a Basic password, which goes in base64', () => {
+    const basic = { ...input('a'), scheme: 'Basic' as const, username: 'me', token: 'one\ntwo' };
+    expect(rulesAfter([], add(basic))).toHaveLength(1);
+  });
+
+  it('is refused when an edit changes the token to one, and not when the edit keeps a stored one', () => {
+    const stored = storedRule('a', 1, { token: 'one\ntwo' });
+    const keep = { ...input('a', { site: 'fixed.com' }), token: 'one\ntwo' };
+    expect(rulesAfter([stored], { type: 'UPDATE_RULE', data: keep })[0]?.site).toBe('fixed.com');
+
+    const change = { ...input('a'), token: 'three\nfour' };
+    expect(changeRules([stored], { type: 'UPDATE_RULE', data: change }, 9, 50)).toEqual({
+      error: 'This token has a line break in it. Paste it again on one line.',
+    });
+    const clean = storedRule('b', 2);
+    const broken = { ...input('b'), token: 'one\ntwo' };
+    expect(changeRules([clean], { type: 'UPDATE_RULE', data: broken }, 9, 50)).toHaveProperty(
+      'error',
+    );
+  });
+
+  it('can still be turned off when stored, since a rule that is off never goes to Chrome', () => {
+    const stored = storedRule('a', 1, { token: 'one\ntwo' });
+    const off = { ...input('a'), token: 'one\ntwo', enabled: false };
+    expect(rulesAfter([stored], { type: 'UPDATE_RULE', data: off })[0]?.enabled).toBe(false);
+  });
+});

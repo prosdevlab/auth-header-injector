@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { AuthScheme, Rule } from '@/shared/types';
 import {
+  badValue,
   conditionOf,
   findTies,
   headerValue,
   isExact,
   patternOf,
+  readable,
+  skippedForValue,
   toChromeRules,
   urlFilterOf,
 } from './rules';
@@ -273,5 +276,34 @@ describe('an exact site', () => {
     expect(findTies([exact('e', 'a.com/v1'), rule('s', 'api.a.com')])).toEqual([]);
     const both = [exact('e', 'api.a.com'), exact('e2', 'api.a.com')];
     expect(findTies(both).map((t) => t.winner.id)).toEqual(['e']);
+  });
+});
+
+describe('rules this release leaves alone', () => {
+  it('reads a rule with no needs, or needs 1, and not one that needs a later release', () => {
+    expect(readable({})).toBe(true);
+    expect(readable({ needs: 1 })).toBe(true);
+    expect(readable({ needs: 2 })).toBe(false);
+  });
+
+  it('finds a line break or NUL in the header value; a Basic password goes in base64', () => {
+    const value = (scheme: AuthScheme, token: string) =>
+      badValue({ scheme, token, username: 'me' });
+    for (const bad of ['a\nb', 'a\rb', 'a\0b']) {
+      expect(value('Bearer', bad)).toBe(true);
+      expect(value('Raw', bad)).toBe(true);
+      expect(value('Basic', bad)).toBe(false);
+    }
+    expect(value('Bearer', 'a b\tc')).toBe(false);
+  });
+
+  it('sends neither to Chrome, and keeps the others', () => {
+    const later = { ...rule('later', 'a.com'), needs: 2, header: 'X-Api-Key' } as Rule;
+    const broken = { ...rule('broken', 'b.com'), token: 'one\ntwo' };
+    const fine = rule('fine', 'c.com');
+
+    expect(toChromeRules([later, broken, fine]).map((r) => r.id)).toEqual([fine.chromeId]);
+    expect(skippedForValue([later, broken, fine])).toEqual([broken]);
+    expect(skippedForValue([{ ...broken, enabled: false }])).toEqual([]);
   });
 });

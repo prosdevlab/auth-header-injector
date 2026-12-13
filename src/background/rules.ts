@@ -3,7 +3,7 @@
  * and the ties a person should decide. Pure: no Chrome calls, no storage.
  */
 
-import type { Rule } from '../shared/types';
+import { READER, type Rule } from '../shared/types';
 import { calculateSpecificity, readHostPattern, toUrlFilter } from './utils/patterns';
 
 type ChromeRule = chrome.declarativeNetRequest.Rule;
@@ -35,6 +35,24 @@ export function headerValue(rule: Pick<Rule, 'scheme' | 'token' | 'username'>): 
     default:
       return `Bearer ${rule.token}`;
   }
+}
+
+/** Whether this release can read the rule: one made by a later release is left alone. */
+export function readable(rule: Pick<Rule, 'needs'>): boolean {
+  return (rule.needs ?? 1) <= READER;
+}
+
+/**
+ * Whether the rule's header value holds a line break or NUL, which Chrome refuses, and with it every
+ * rule at once. A Basic password is safe: it goes in base64.
+ */
+export function badValue(rule: Pick<Rule, 'scheme' | 'token' | 'username'>): boolean {
+  return /[\r\n\0]/.test(headerValue(rule));
+}
+
+/** The enabled rules this release can read but can't send, for their value: left out of Chrome's rules. */
+export function skippedForValue(rules: Rule[]): Rule[] {
+  return rules.filter((rule) => rule.enabled && readable(rule) && badValue(rule));
 }
 
 function base64(text: string): string {
@@ -133,10 +151,13 @@ export function byPrecedence(a: Rule, b: Rule): number {
 
 /**
  * The Chrome rules for the enabled rules: each with its `chromeId` and its own priority, highest first in
- * precedence, so no two tie in Chrome.
+ * precedence, so no two tie in Chrome. A rule from a later release, or one whose value Chrome would
+ * refuse, is left out.
  */
 export function toChromeRules(rules: Rule[]): ChromeRule[] {
-  const sorted = rules.filter((rule) => rule.enabled).sort(byPrecedence);
+  const sorted = rules
+    .filter((rule) => rule.enabled && readable(rule) && !badValue(rule))
+    .sort(byPrecedence);
   return sorted.map((rule, index) => ({
     id: rule.chromeId,
     priority: 1000 + sorted.length - index,

@@ -4,12 +4,12 @@
  */
 
 import type { AuthScheme, Rule } from '../shared/types';
-import { conditionOf, overLimit, urlFilterOf } from './rules';
+import { badValue, conditionOf, headerValue, overLimit, readable, urlFilterOf } from './rules';
 import { getNextChromeId, getRules, type StorageArea, setRules } from './storage';
 import { checkFilter } from './utils/filters';
 
 /** A rule as the panel sends it. A Basic rule's `token` is its password. */
-export type RuleInput = Omit<Rule, 'chromeId' | 'order' | 'createdAt' | 'updatedAt'>;
+export type RuleInput = Omit<Rule, 'chromeId' | 'order' | 'createdAt' | 'updatedAt' | 'needs'>;
 
 /** A person's answer to a tie: `winner` wins over `loser` where both match. */
 export interface TieAnswer {
@@ -31,12 +31,34 @@ type Changed = { rules: Rule[]; nextChromeId: number } | { error: string };
 const SCHEMES: AuthScheme[] = ['Bearer', 'Basic', 'Raw'];
 const GONE = 'This rule no longer exists. Reopen the panel to see the current rules.';
 const MOVED = 'The rules changed meanwhile. Reopen the panel to see the current rules.';
+const NEWER = 'Made by a newer Auth HI!: this version can delete it, not change it.';
+const LINE_BREAK = 'This token has a line break in it. Paste it again on one line.';
+
+/** The fields this release knows. Any other field of a stored rule is a later release's, and kept. */
+const KNOWN = new Set<string>([
+  'id',
+  'chromeId',
+  'label',
+  'site',
+  'path',
+  'filter',
+  'scheme',
+  'token',
+  'username',
+  'exact',
+  'enabled',
+  'order',
+  'createdAt',
+  'updatedAt',
+  'needs',
+]);
 
 /**
  * The stored rules after one change, at time `now`. A new rule gets the next `chromeId`; an edited rule
- * keeps its own, its `order` and its creation date. Only a rule's known fields are kept. A rule Chrome
+ * keeps its own, its `order` and its creation date, and the fields a later release stored. A rule Chrome
  * would refuse is refused, since one refused rule stops them all; so is a change that would leave more
- * than 300 enabled rules. Deleting a rule that is already gone changes nothing.
+ * than 300 enabled rules. A rule from a later release can be deleted and restored, never changed.
+ * Deleting a rule that is already gone changes nothing.
  */
 export function changeRules(
   stored: Rule[],
@@ -49,6 +71,7 @@ export function changeRules(
   if (change.type === 'ADD_RULE' || change.type === 'UPDATE_RULE') {
     const tied = change.tie ? decide(changed.rules, change.tie) : changed.rules;
     if (!tied) return { error: MOVED };
+    if (tied === NEWER) return { error: NEWER };
     changed.rules = tied;
   }
   const reason = overLimit(stored, changed.rules);
@@ -67,6 +90,7 @@ function apply(stored: Rule[], change: RuleChange, next: number, now: number): C
     case 'UPDATE_RULE': {
       const before = stored.find((rule) => rule.id === change.data.id);
       if (!before) return { error: GONE };
+      if (!readable(before)) return { error: NEWER };
       const rule = toStored(change.data, before, now);
       if ('error' in rule) return rule;
       return { rules: stored.map((r) => (r === before ? rule : r)), nextChromeId: next };
@@ -79,7 +103,8 @@ function apply(stored: Rule[], change: RuleChange, next: number, now: number): C
       if (stored.some((rule) => rule.id === was.id || rule.chromeId === was.chromeId)) {
         return { error: MOVED };
       }
-      const rule = toStored(was, was, was.updatedAt);
+      // A later release's rule goes back untouched: this release can't check what it doesn't know.
+      const rule = readable(was) ? toStored(was, was, was.updatedAt) : was;
       if ('error' in rule) return rule;
       const at = Math.min(Math.max(index, 0), stored.length);
       return { rules: [...stored.slice(0, at), rule, ...stored.slice(at)], nextChromeId: next };
@@ -99,10 +124,14 @@ function apply(stored: Rule[], change: RuleChange, next: number, now: number): C
   }
 }
 
-/** The rule to store from what the panel sent, or why it can't be saved. */
+/**
+ * The rule to store from what the panel sent, or why it can't be saved. `kept` is the stored rule, for an
+ * edit or a restore: its fields this release doesn't know go after the known ones, so a later release's
+ * header name survives an edit here. A known field the edit clears stays cleared.
+ */
 function toStored(
   input: RuleInput,
-  kept: Pick<Rule, 'chromeId' | 'createdAt' | 'order'>,
+  kept: Pick<Rule, 'chromeId' | 'createdAt' | 'order'> & Partial<Rule>,
   now: number,
 ): Rule | { error: string } {
   if (typeof input.id !== 'string' || input.id === '') return { error: 'A rule needs an id.' };
@@ -127,17 +156,36 @@ function toStored(
     ...(kept.order === undefined ? {} : { order: kept.order }),
     createdAt: kept.createdAt,
     updatedAt: now,
+    ...(kept.needs === undefined ? {} : { needs: kept.needs }),
+    ...unknownOf(kept),
   };
   if (rule.filter === undefined && rule.site === '') return { error: 'Enter a site.' };
   // Only a rule that's on goes to Chrome: one Chrome refuses can still be turned off, and kept to fix.
-  const refused = rule.enabled ? checkFilter(urlFilterOf(rule)) : undefined;
+  if (!rule.enabled) return rule;
+  // Only a new or changed value: an edit that keeps a stored one saves, and the rule stays left out.
+  const same =
+    kept.scheme !== undefined &&
+    kept.token !== undefined &&
+    headerValue(kept as Rule) === headerValue(rule);
+  if (badValue(rule) && !same) return { error: LINE_BREAK };
+  const refused = checkFilter(urlFilterOf(rule));
   return refused ? { error: refused } : rule;
 }
 
-/** The rules with a tie decided: the winner's `order` one above the loser's. Undefined if either is gone. */
-function decide(rules: Rule[], tie: TieAnswer): Rule[] | undefined {
+/** A stored rule's fields this release doesn't know. */
+function unknownOf(rule: object): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(rule).filter(([key]) => !KNOWN.has(key)));
+}
+
+/**
+ * The rules with a tie decided: the winner's `order` one above the loser's. Undefined if either is gone;
+ * NEWER if either is a later release's, which this release never changes.
+ */
+function decide(rules: Rule[], tie: TieAnswer): Rule[] | undefined | typeof NEWER {
   const loser = rules.find((rule) => rule.id === tie.loser);
-  if (!loser || !rules.some((rule) => rule.id === tie.winner)) return undefined;
+  const winner = rules.find((rule) => rule.id === tie.winner);
+  if (!loser || !winner) return undefined;
+  if (!readable(loser) || !readable(winner)) return NEWER;
   const order = (loser.order ?? 0) + 1;
   return rules.map((rule) => (rule.id === tie.winner ? { ...rule, order } : rule));
 }

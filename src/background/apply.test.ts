@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Rule } from '@/shared/types';
-import { createApply, type DynamicRules } from './apply';
+import { createApply, type DynamicRules, SKIPPED } from './apply';
 import { fromV1, type StorageArea } from './storage';
 import { createQueue } from './utils/serial';
 
@@ -191,5 +191,52 @@ describe('rebuild', () => {
     await rebuild();
 
     expect(filters()).toEqual(['||a.com^']);
+  });
+});
+
+describe('rebuild with a rule it leaves out', () => {
+  it('applies the others and names the rule whose value Chrome would refuse', async () => {
+    const broken = { ...rule('broken', 'b.com'), token: 'one\ntwo' };
+    const { local, rebuild, filters } = setup({ rules_v2: [rule('a', 'a.com'), broken] });
+
+    expect(await rebuild()).toEqual({ status: 'applied', count: 1 });
+
+    expect(filters()).toEqual(['||a.com^']);
+    expect(local.data.apply_error_v2).toEqual({
+      message: SKIPPED,
+      ruleId: 'broken',
+      at: 1234,
+      skippedRuleIds: ['broken'],
+    });
+  });
+
+  it('names every rule it left out', async () => {
+    const broken = (id: string) => ({ ...rule(id, `${id}.com`), token: 'one\rtwo' });
+    const { local, rebuild } = setup({ rules_v2: [broken('x'), rule('a', 'a.com'), broken('y')] });
+
+    await rebuild();
+
+    expect(local.data.apply_error_v2).toMatchObject({ ruleId: 'x', skippedRuleIds: ['x', 'y'] });
+  });
+
+  it('clears that error once the rule is fixed', async () => {
+    const broken = { ...rule('broken', 'b.com'), token: 'one\ntwo' };
+    const { local, rebuild } = setup({ rules_v2: [broken] });
+    await rebuild();
+    local.data.rules_v2 = [{ ...broken, token: 'one' }];
+
+    await rebuild();
+
+    expect(local.data.apply_error_v2).toBeNull();
+  });
+
+  it("applies nothing for a later release's rule, and stores no error for it", async () => {
+    const later = { ...rule('later', 'l.com'), needs: 2, header: 'X-Api-Key' } as Rule;
+    const { local, rebuild, filters } = setup({ rules_v2: [later, rule('a', 'a.com')] });
+
+    expect(await rebuild()).toEqual({ status: 'applied', count: 1 });
+
+    expect(filters()).toEqual(['||a.com^']);
+    expect(local.data.apply_error_v2).toBeUndefined();
   });
 });
