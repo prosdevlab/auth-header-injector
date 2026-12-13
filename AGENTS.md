@@ -18,6 +18,7 @@ pnpm test                    # Vitest unit tests
 pnpm test:e2e                # Playwright Test on the built extension (run pnpm build first)
 pnpm exec playwright install chromium   # once per machine, for test:e2e
 pnpm package                 # zips dist/ for the Chrome Web Store
+pnpm store:images            # builds, then remakes the store listing images in store/ (tests/store)
 ```
 
 Before calling work done, run `pnpm lint`, `pnpm type-check`, `pnpm test`, `pnpm build` and `pnpm test:e2e`, the
@@ -42,6 +43,8 @@ same checks CI runs.
 - `src/components/ui/`: shadcn components, `<Icon>`, and our own text field, radios and sheet. `src/shared/`: types and styles; `styles/tokens.css` holds
   every colour.
 - `tests/setup.ts`: the Chrome API mocks for unit tests. `tests/e2e/`: the end-to-end tests.
+- `store/`: the Chrome Web Store images, made from the built extension by `tests/store/shots.spec.ts`, with
+  made-up rules and sites. A unit test checks each image's size.
 
 ## How the extension works
 

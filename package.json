@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "type-check": "tsc --noEmit && tsc -p tests/e2e",
+    "type-check": "tsc --noEmit && tsc -p tests/e2e && tsc -p tests/store",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "test:e2e": "playwright test",
+    "store:images": "pnpm build && playwright test -c playwright.store.config.ts",
     "package": "node scripts/create-zip.js",
     "prepare": "husky"
   },

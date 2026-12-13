@@ -6,8 +6,8 @@ export default defineConfig({
     globals: true,
     environment: 'happy-dom',
     setupFiles: ['./tests/setup.ts'],
-    // tests/e2e runs in Playwright (playwright.config.ts)
-    exclude: [...configDefaults.exclude, 'tests/e2e/**'],
+    // tests/e2e and the store images run in Playwright (playwright.config.ts, playwright.store.config.ts)
+    exclude: [...configDefaults.exclude, 'tests/e2e/**', 'tests/store/*.spec.ts'],
   },
   resolve: {
     alias: {
