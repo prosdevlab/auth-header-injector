@@ -1,5 +1,4 @@
-# Weekly updates, each version at least 3 days old (cooldown). The docs site (docs/) is left out: it is
-# being folded into the README and prosdevlab.com.
+# Weekly updates, each version at least 3 days old (cooldown).
 version: 2
 updates:
   - package-ecosystem: npm
