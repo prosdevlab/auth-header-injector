@@ -114,3 +114,43 @@ test("rules arriving late from sync are added, and replace none of this computer
   expect((data as Rule[]).map((r) => r.id)).toEqual(['mine', 'old-other']);
   expect(await extension.read('local', ['migrated_v2'])).toEqual({ migrated_v2: true });
 });
+
+// A rollback from a later release: its rules stay in storage, with fields this release doesn't know.
+test("a later release's rule sends nothing, and an edit to another rule leaves it as it was", async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  await extension.add(rule('mine', `${host}/mine`, 'mine-token'));
+  const { rules_v2: stored } = (await extension.read('local', ['rules_v2'])) as {
+    rules_v2: Rule[];
+  };
+  const later = {
+    id: 'later',
+    chromeId: 500,
+    site: host,
+    scheme: 'Bearer',
+    token: 'later-token',
+    enabled: true,
+    createdAt: 1,
+    updatedAt: 1,
+    needs: 2,
+    header: 'X-Api-Key',
+  };
+  await extension.write('local', { rules_v2: [...stored, later] });
+  await extension.restart();
+
+  await expect.poll(() => extension.header(`http://${host}`, '/mine')).toBe('Bearer mine-token');
+  await extension.settle();
+  const [headers] = await extension.headers(`http://${host}`, ['/echo']);
+  expect(headers?.authorization).toBeUndefined();
+  expect(headers?.['x-api-key']).toBeUndefined();
+
+  const edited = { ...rule('mine', `${host}/mine`, 'new-token') };
+  expect(await extension.send({ type: 'UPDATE_RULE', data: edited })).toMatchObject({
+    success: true,
+  });
+  await expect.poll(() => extension.header(`http://${host}`, '/mine')).toBe('Bearer new-token');
+  const after = (await extension.read('local', ['rules_v2'])) as { rules_v2: Rule[] };
+  expect(after.rules_v2.find((r) => r.id === 'later')).toStrictEqual(later);
+});
