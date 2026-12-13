@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useReducer, useState } from 'react';
+import { type FormEvent, type ReactNode, useId, useReducer, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { RuleInput, TieAnswer } from '@/background/changes';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import type { AuthScheme, Rule } from '@/shared/types';
 import { FILTERS_URL } from '../links';
 import { lastFour } from '../utils/ruleText';
 import {
+  breakIn,
   coverageOf,
   type Draft,
   errorsOf,
@@ -84,19 +85,27 @@ export function RuleSheet({
   const [address, setAddress] = useState('');
 
   const change = (part: Partial<Draft>) => dispatch({ type: 'edit', part });
-  const errors = tried ? errorsOf(draft) : {};
+  const saved = rule && !replacing;
+  const errors = tried ? errorsOf(draft, !saved) : {};
+  /** A saved token Chrome can't send, for its line break: flagged, with the way to fix it. */
+  const savedBreak = saved && draft.scheme !== 'Basic' ? breakIn(draft.token) : undefined;
   const errorAt = (field: Field) =>
     failure && 'field' in failure && failure.field === field ? failure.message : errors[field];
   const tie = tieOf(draft, rules, rule);
   const coverage = coverageOf(draft);
   const result = tryAddress(draft, rules, address, rule);
-  const saved = rule && !replacing;
   const refusalOf = (error: unknown) => (error instanceof SaveFailed ? error.refusal : undefined);
 
   const replace = () => {
     // Render the empty field now, so it can take focus at once.
     flushSync(() => dispatch({ type: 'replace' }));
     document.getElementById('sheet-token')?.focus();
+  };
+
+  const removeBreak = () => {
+    // The button goes with the break: focus moves on to Save, the next step.
+    flushSync(() => dispatch({ type: 'removeBreak' }));
+    document.getElementById('sheet-save')?.focus();
   };
 
   async function remove() {
@@ -111,7 +120,7 @@ export function RuleSheet({
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const problems = Object.keys(errorsOf(draft)) as Field[];
+    const problems = Object.keys(errorsOf(draft, !saved)) as Field[];
     if (problems.length > 0) {
       dispatch({ type: 'tried' });
       document.getElementById(`sheet-${problems[0]}`)?.focus();
@@ -149,7 +158,9 @@ export function RuleSheet({
       onClose={onClose}
       onOpenFocus={(event) => {
         event.preventDefault();
-        document.getElementById(draft.advanced ? 'sheet-filter' : 'sheet-site')?.focus();
+        // Opened to fix a token's line break: straight to the fix.
+        const fix = document.getElementById('sheet-remove-break');
+        (fix ?? document.getElementById(draft.advanced ? 'sheet-filter' : 'sheet-site'))?.focus();
       }}
       footer={
         <>
@@ -157,7 +168,7 @@ export function RuleSheet({
           <Button type="button" variant="link" className="px-4" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="rule-sheet" disabled={saving}>
+          <Button id="sheet-save" type="submit" form="rule-sheet" disabled={saving}>
             {rule ? 'Save' : 'Save rule'}
           </Button>
           {/* Last in reading order, drawn on its own line above Cancel and Save. */}
@@ -377,6 +388,20 @@ export function RuleSheet({
             }
             onCopy={() => onCopy?.(draft.token)}
             onReplace={replace}
+            {...(savedBreak ? { error: BREAK_LINES[savedBreak] } : {})}
+            fix={
+              savedBreak === 'start' || savedBreak === 'end' ? (
+                <Button
+                  id="sheet-remove-break"
+                  type="button"
+                  variant="secondary"
+                  className="self-start"
+                  onClick={removeBreak}
+                >
+                  Remove the line break
+                </Button>
+              ) : null
+            }
           />
         ) : (
           <TextField
@@ -419,25 +444,47 @@ export function RuleSheet({
   );
 }
 
+/** Why a saved token can't be sent, by where its line break is. */
+const BREAK_LINES = {
+  start: "This token starts with a line break, so Chrome can't send it.",
+  end: "This token ends with a line break, so Chrome can't send it.",
+  middle:
+    "This token has a line break in it, so Chrome can't send it. Replace it with the token on one line.",
+};
+
 /**
  * A saved secret, which isn't shown again: its last 4 characters at most, with Copy, and Replace to type a
- * new one.
+ * new one. With an `error`, the saved secret can't be used as it is: the error replaces the hint, and `fix`
+ * goes under it.
  */
 function SavedSecret({
   label,
   shown,
   onCopy,
   onReplace,
+  error,
+  fix,
 }: {
   label: string;
   shown: ReactNode;
   onCopy: () => void;
   onReplace: () => void;
+  error?: string;
+  fix?: ReactNode;
 }) {
+  const errorId = useId();
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="font-semibold">{label}</span>
-      <div className="flex min-h-11 flex-wrap items-center gap-x-2 rounded border border-outline-variant py-0.5 pr-1 pl-3">
+    <fieldset
+      {...(error ? { 'aria-describedby': errorId } : {})}
+      className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
+    >
+      <legend className="mb-1.5 p-0 font-semibold">{label}</legend>
+      <div
+        className={cn(
+          'flex min-h-11 flex-wrap items-center gap-x-2 rounded border py-0.5 pr-1 pl-3',
+          error ? 'border-error' : 'border-outline-variant',
+        )}
+      >
         <span className="flex flex-auto items-center gap-2 whitespace-nowrap text-on-surface-variant">
           <Icon name="lock" size={18} />
           {shown}
@@ -451,10 +498,18 @@ function SavedSecret({
           </Button>
         </span>
       </div>
-      <span className="text-xs leading-[1.4] text-on-surface-variant">
-        A saved secret isn't shown again. Copy it, or replace it when it expires.
-      </span>
-    </div>
+      {error ? (
+        <span id={errorId} className="flex gap-1 text-xs leading-[1.4] text-error">
+          <Icon name="error" size={16} />
+          {error}
+        </span>
+      ) : (
+        <span className="text-xs leading-[1.4] text-on-surface-variant">
+          A saved secret isn't shown again. Copy it, or replace it when it expires.
+        </span>
+      )}
+      {fix}
+    </fieldset>
   );
 }
 

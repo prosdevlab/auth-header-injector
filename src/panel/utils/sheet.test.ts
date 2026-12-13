@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { conditionOf, urlFilterOf } from '@/background/rules';
 import type { Rule } from '@/shared/types';
 import {
+  breakIn,
   coverageOf,
   type Draft,
   errorsOf,
   failureOf,
+  LINE_BREAK,
   newDraft,
   openSheet,
   type SheetAction,
@@ -308,5 +310,37 @@ describe('whyFirst', () => {
     ['the older rule', stored('a', { createdAt: 0 }), stored('b', { createdAt: 5 })],
   ])('says %s, in the order Chrome decides', (reason, first, second) => {
     expect(whyFirst(first, second)).toBe(reason);
+  });
+});
+
+describe('a token with a line break', () => {
+  it.each([
+    ['one-line', undefined],
+    ['token\n', 'end'],
+    ['token\r\n', 'end'],
+    ['\ntoken', 'start'],
+    ['tok\nen', 'middle'],
+    ['tok\u0000en', 'middle'],
+  ] as const)('finds where the break is in %j', (token, where) => {
+    expect(breakIn(token)).toBe(where);
+  });
+
+  it('refuses a new token with a break in its middle, beside the field; Save trims one at its ends', () => {
+    expect(errorsOf(draft({ token: 'tok\nen' })).token).toBe(LINE_BREAK);
+    expect(errorsOf(draft({ token: 'token\n' })).token).toBeUndefined();
+    expect(toRuleInput(draft({ token: 'token\n' }), 'a').token).toBe('token');
+  });
+
+  it('lets a saved token with a break be kept, and a Basic password have one', () => {
+    expect(errorsOf(draft({ token: 'tok\nen' }), false).token).toBeUndefined();
+    const basic = draft({ scheme: 'Basic', username: 'me', token: 'pass\nword' });
+    expect(errorsOf(basic).token).toBeUndefined();
+  });
+
+  it('removes a break at the ends of the saved token, keeping it saved', () => {
+    const editing = openSheet(stored('a', { token: '\nsaved-secret-9f2c\r\n' }));
+    const fixed = sheetReducer(editing, { type: 'removeBreak' });
+    expect(fixed.draft.token).toBe('saved-secret-9f2c');
+    expect(fixed.replacing).toBe(false);
   });
 });

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Snackbar } from '@/components/ui/snackbar';
 import type { Rule } from '@/shared/types';
-import { ChromeRefused, FirstRun, WhatChanged } from './components/Notices';
+import { ChromeRefused, FirstRun, LineBreaks, WhatChanged } from './components/Notices';
 import { PanelFooter } from './components/PanelFooter';
 import { PanelHeader } from './components/PanelHeader';
+import { rowIdOf } from './components/RuleRow';
 import { RuleSheet } from './components/RuleSheet';
 import { RulesList } from './components/RulesList';
 import { ThisPage } from './components/ThisPage';
@@ -18,7 +19,15 @@ import {
   whatsNewStore,
 } from './stores';
 import { useStore, valueOr } from './stores/store';
-import { changesOf, type Deleted, refusalOf, withDeleted } from './utils/recovery';
+import {
+  changesOf,
+  type Deleted,
+  inUse,
+  refusalOf,
+  skippedIdsOf,
+  skippedRules,
+  withDeleted,
+} from './utils/recovery';
 import { hostnameOf } from './utils/tab';
 import { pageView } from './utils/thisPage';
 
@@ -43,7 +52,10 @@ export function App() {
   const page = useStore(matchedStore);
   const migrated = valueOr(useStore(migratedStore), true);
   const changes = changesOf(valueOr(useStore(whatsNewStore), null), rules);
-  const refusal = refusalOf(valueOr(useStore(applyErrorStore), null), rules);
+  const applyError = valueOr(useStore(applyErrorStore), null);
+  const refusal = refusalOf(applyError, rules);
+  const skippedIds = skippedIdsOf(applyError);
+  const skipped = skippedRules(rules, skippedIds);
 
   const [refreshing, setRefreshing] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -103,6 +115,11 @@ export function App() {
     }
   };
 
+  const turnOff = (rule: Rule) =>
+    void updateRule(rule.id, { enabled: false }).catch(() =>
+      announce(`Couldn't turn off ${rule.label || 'the rule'}`),
+    );
+
   const undo = async (rule: Rule) => {
     const gone = deleted.find((d) => d.rule.id === rule.id);
     if (!gone) return;
@@ -121,7 +138,7 @@ export function App() {
       <div className="sticky top-0 z-20">
         <PanelHeader
           on={isEnabled}
-          enabledRules={rules.filter((rule) => rule.enabled).length}
+          enabledRules={inUse(rules, skippedIds)}
           allRules={rules.length}
           disabled={loading}
           refused={refusal !== null}
@@ -135,14 +152,14 @@ export function App() {
         ) : (
           <>
             {refusal && isEnabled ? (
-              <ChromeRefused
-                refusal={refusal}
-                onTurnOff={(rule) =>
-                  void updateRule(rule.id, { enabled: false }).catch(() =>
-                    announce(`Couldn't turn off ${rule.label || 'the rule'}`),
-                  )
-                }
+              <ChromeRefused refusal={refusal} onTurnOff={turnOff} onEdit={edit} />
+            ) : null}
+            {skipped.length > 0 && isEnabled ? (
+              <LineBreaks
+                skipped={skipped}
+                onTurnOff={turnOff}
                 onEdit={edit}
+                onShow={(rule) => document.getElementById(rowIdOf(rule))?.scrollIntoView()}
               />
             ) : null}
             {changes ? (
@@ -167,6 +184,7 @@ export function App() {
                 rows={rows}
                 isEnabled={isEnabled}
                 refusedId={refusal?.rule?.id}
+                skippedIds={skippedIds}
                 onAddRule={() => add()}
                 onEditRule={edit}
                 onDeleteRule={(rule) =>

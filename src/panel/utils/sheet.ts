@@ -129,8 +129,31 @@ const HOST = /^(\*\.)?([a-z0-9-]+\.)*[a-z0-9-]+(:\d{1,5})?$/i;
 
 export type Field = 'site' | 'path' | 'filter' | 'token' | 'username';
 
-/** Each field's problem, worked out from the draft; empty when it can be saved. */
-export const errorsOf = (draft: Draft): Partial<Record<Field, string>> => {
+/** Chrome refuses a header value with one of these, and with it every rule. */
+const BREAK = /[\r\n\0]/;
+const ENDS = /^[\s\0]+|[\s\0]+$/g;
+
+/** The worker's words, beside the field: a new token with a line break isn't saved. */
+export const LINE_BREAK = 'This token has a line break in it. Paste it again on one line.';
+
+/**
+ * Where a token's line break is: only at its `start` or `end`, which removing keeps the token, or in its
+ * `middle`; undefined without one.
+ */
+export const breakIn = (token: string): 'start' | 'end' | 'middle' | undefined => {
+  if (!BREAK.test(token)) return undefined;
+  if (BREAK.test(token.replace(ENDS, ''))) return 'middle';
+  return BREAK.test(token.replace(/[\s\0]+$/, '')) ? 'start' : 'end';
+};
+
+/** The token without the line breaks (and spaces) at its start and end. */
+export const withoutEndBreaks = (token: string): string => token.replace(ENDS, '');
+
+/**
+ * Each field's problem, worked out from the draft; empty when it can be saved. A new token with a line
+ * break is refused; a saved one kept as it is isn't, so its other fields can still change.
+ */
+export const errorsOf = (draft: Draft, newToken = true): Partial<Record<Field, string>> => {
   const errors: Partial<Record<Field, string>> = {};
   if (draft.advanced) {
     const filter = draft.filter.trim();
@@ -152,6 +175,8 @@ export const errorsOf = (draft: Draft): Partial<Record<Field, string>> => {
     }
   } else if (draft.token.trim() === '') {
     errors.token = 'Enter a token.';
+  } else if (newToken && breakIn(draft.token) === 'middle') {
+    errors.token = LINE_BREAK;
   }
   return errors;
 };
@@ -370,6 +395,8 @@ export type SheetAction =
   | { type: 'edit'; part: Partial<Draft> }
   | { type: 'chooseKind'; scheme: AuthScheme }
   | { type: 'replace' }
+  /** Takes the line breaks off the saved token's ends: the same token, now one Chrome can send. */
+  | { type: 'removeBreak' }
   | { type: 'tried' }
   | { type: 'saving' }
   | { type: 'failed'; refusal: string | undefined };
@@ -406,6 +433,12 @@ export function sheetReducer(state: SheetState, action: SheetAction): SheetState
     }
     case 'replace':
       return { ...state, draft: { ...state.draft, token: '' }, replacing: true, failure: null };
+    case 'removeBreak':
+      return {
+        ...state,
+        draft: { ...state.draft, token: withoutEndBreaks(state.draft.token) },
+        failure: null,
+      };
     case 'tried':
       return { ...state, tried: true };
     case 'saving':

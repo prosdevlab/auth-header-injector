@@ -16,10 +16,11 @@ const rule: Rule = {
   updatedAt: 1,
 };
 const noop = () => {};
-const html = (r: Rule) =>
+const html = (r: Rule, unused?: 'newer' | 'skipped') =>
   renderToStaticMarkup(
     <RuleRow
       rule={r}
+      unused={unused}
       onToggle={noop}
       onEdit={noop}
       onDelete={noop}
@@ -49,5 +50,23 @@ describe('RuleRow', () => {
   it('names a rule with no label by its pattern, once', () => {
     const { label: _none, ...unlabelled } = rule;
     expect(html(unlabelled).match(/>api\.github\.com</g)).toHaveLength(1); // shown once, as the name
+  });
+});
+
+describe('a rule this version does not use', () => {
+  it("shows a later release's rule without a switch, and says why, linked to its actions", () => {
+    const out = html(rule, 'newer').replaceAll('&#x27;', "'");
+    expect(out).not.toContain('role="switch"');
+    expect(out).toContain("Made by a newer Auth HI!, so it isn't used here.");
+    const id = /<span id="([^"]+)"[^>]*>Made by a newer/.exec(out)?.[1];
+    expect(out).toContain(`aria-describedby="${id}"`);
+  });
+
+  it('keeps the switch for a rule left out for its token, and says how to fix it', () => {
+    const out = html(rule, 'skipped').replaceAll('&#x27;', "'");
+    expect(out).toContain('role="switch"');
+    expect(out).toContain(
+      "Its token has a line break, so it isn't sent. Edit it to fix the token.",
+    );
   });
 });

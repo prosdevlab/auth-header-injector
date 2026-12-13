@@ -17,9 +17,13 @@ export function tokenSummary(scheme: AuthScheme | undefined, token: string): str
   return last ? `${kind}, ends in ${last}` : `${kind}, short token`;
 }
 
-/** A token's last 4 characters, or undefined when it is too short to show any. */
+/**
+ * A token's last 4 characters, or undefined when it is too short to show any. A line break or space at its
+ * end isn't one of them: they wouldn't show.
+ */
 export function lastFour(token: string): string | undefined {
-  return token.length < SHORT_TOKEN ? undefined : token.slice(-4);
+  const shown = token.replace(/[\s\0]+$/, '');
+  return shown.length < SHORT_TOKEN ? undefined : shown.slice(-4);
 }
 
 /** The header's status line under "On" or "Off". While Chrome refuses the rules, none is added. */

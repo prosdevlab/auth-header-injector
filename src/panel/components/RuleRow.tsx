@@ -4,6 +4,7 @@ import { Icon } from '@/components/ui/icon';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/shared/lib/utils';
 import type { Rule } from '@/shared/types';
+import type { Unused } from '../utils/recovery';
 import { coverText, kindText } from '../utils/ruleText';
 import { nameOf } from '../utils/sheet';
 
@@ -17,12 +18,22 @@ interface RuleRowProps {
   onDuplicate: () => void;
   /** Chrome refused this rule: every header stopped until it's fixed. */
   refused?: boolean;
+  /** Why the rule isn't used: made by a later release, or left out for a line break in its token. */
+  unused?: Unused | undefined;
 }
+
+/** What a row says about a rule it doesn't use. */
+const UNUSED_LINES: Record<Unused, string> = {
+  newer:
+    "Made by a newer Auth HI!, so it isn't used here. It will work again when Auth HI! is updated.",
+  skipped: "Its token has a line break, so it isn't sent. Edit it to fix the token.",
+};
 
 /**
  * One rule: its switch, its name, what it covers, and its token's kind and last 4 characters only (a Basic
  * rule's user, never its password). More actions opens Edit, Copy token, Duplicate for another site and
- * Delete below the row.
+ * Delete below the row. A rule made by a later release has no switch, since there's nothing to switch, and
+ * only Copy token and Delete: an edit here couldn't keep what that release stored.
  */
 export function RuleRow({
   rule,
@@ -32,9 +43,12 @@ export function RuleRow({
   onCopyToken,
   onDuplicate,
   refused,
+  unused,
 }: RuleRowProps) {
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsId = useId();
+  const lineId = useId();
+  const newer = unused === 'newer';
   /** An action closes the actions it was chosen from. */
   const choose = (action: () => void) => () => {
     setActionsOpen(false);
@@ -44,13 +58,20 @@ export function RuleRow({
   const covers = coverText(rule);
 
   return (
-    <li className="rounded-lg">
+    <li id={rowIdOf(rule)} className="rounded-lg">
       <div className="flex items-center gap-3 py-1.5 pl-3">
-        <Switch aria-label={`Use ${name}`} checked={rule.enabled} onCheckedChange={onToggle} />
+        {newer ? (
+          // In the switch's place, its width: nothing to switch.
+          <span className="flex w-[52px] shrink-0 justify-center text-on-surface-variant">
+            <Icon name="upgrade" />
+          </span>
+        ) : (
+          <Switch aria-label={`Use ${name}`} checked={rule.enabled} onCheckedChange={onToggle} />
+        )}
         <div
           className={cn(
             'flex min-w-0 flex-1 flex-col gap-0.5',
-            !rule.enabled && 'text-on-surface-variant',
+            (!rule.enabled || newer) && 'text-on-surface-variant',
           )}
         >
           <span className="truncate font-semibold">{name}</span>
@@ -66,11 +87,24 @@ export function RuleRow({
               Chrome refused this rule
             </span>
           ) : null}
+          {unused ? (
+            <span
+              id={lineId}
+              className={cn(
+                'flex gap-1 text-xs leading-[1.4]',
+                newer ? 'text-on-surface-variant' : 'text-error',
+              )}
+            >
+              {newer ? null : <Icon name="warning" size={16} className="shrink-0" />}
+              {UNUSED_LINES[unused]}
+            </span>
+          ) : null}
         </div>
         <Button
           variant="ghost"
           size="icon"
           aria-label={`More actions for ${name}`}
+          {...(unused ? { 'aria-describedby': lineId } : {})}
           aria-expanded={actionsOpen}
           aria-controls={actionsId}
           onClick={() => setActionsOpen((open) => !open)}
@@ -80,18 +114,22 @@ export function RuleRow({
       </div>
       {actionsOpen ? (
         <div id={actionsId} className="flex flex-wrap gap-1 pb-2 pl-[76px]">
-          <Button variant="link" size="sm" onClick={choose(onEdit)}>
-            <Icon name="edit" />
-            Edit
-          </Button>
+          {newer ? null : (
+            <Button variant="link" size="sm" onClick={choose(onEdit)}>
+              <Icon name="edit" />
+              Edit
+            </Button>
+          )}
           <Button variant="link" size="sm" onClick={choose(onCopyToken)}>
             <Icon name="content_copy" />
             Copy token
           </Button>
-          <Button variant="link" size="sm" onClick={choose(onDuplicate)}>
-            <Icon name="add" />
-            Duplicate for another site
-          </Button>
+          {newer ? null : (
+            <Button variant="link" size="sm" onClick={choose(onDuplicate)}>
+              <Icon name="add" />
+              Duplicate for another site
+            </Button>
+          )}
           <Button variant="destructive" size="sm" onClick={choose(onDelete)}>
             <Icon name="delete" />
             Delete
@@ -122,3 +160,6 @@ export function DeletedRow({ rule, onUndo }: { rule: Rule; onUndo: () => void })
     </li>
   );
 }
+
+/** A row's element id, for Show them to scroll to. */
+export const rowIdOf = (rule: Rule): string => `rule-${rule.id}`;
