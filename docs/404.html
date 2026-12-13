@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Auth HI! has moved</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://auth-hi.prosdevlab.com">
+<!-- Without scripts, the site's home page; with them, the closest new page to the old one. -->
+<noscript><meta http-equiv="refresh" content="0; url=https://auth-hi.prosdevlab.com"></noscript>
+<script type="module">
+  import { newAddressOf } from "/auth-header-injector/redirects.js";
+
+  location.replace(newAddressOf(location.pathname));
+</script>
+<p>Auth HI!'s docs moved to <a href="https://auth-hi.prosdevlab.com">https://auth-hi.prosdevlab.com</a>.</p>
+</html>
