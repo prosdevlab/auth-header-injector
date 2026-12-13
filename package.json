@@ -1,7 +1,7 @@
 {
   "name": "auth-header-injector",
-  "version": "0.1.3",
-  "description": "Auth HI! - Chrome extension for injecting auth headers.",
+  "version": "2.0.0",
+  "description": "Add an Authorization header to the requests you choose, by site: Bearer, Basic or as is. Tokens stay on your computer.",
   "type": "module",
   "scripts": {
     "dev": "vite",
