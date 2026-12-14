@@ -120,7 +120,7 @@ same checks CI runs.
   rule, a service worker restart, the built package. A check that expects no header waits with `settle()` first;
   one that expects a header polls with `expect.poll`.
 - `AUTH_HI_EXTENSION=<folder> pnpm test:e2e` runs the end-to-end tests on another build, such as an unpacked
-  release zip.
+  release zip. `AUTH_HI_CHANNEL=msedge` runs them in Microsoft Edge instead of Playwright's Chromium; CI runs both.
 - A bug fix comes with a test that fails without the fix.
 
 ## Releasing
