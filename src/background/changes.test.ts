@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Rule } from '@/shared/types';
+import { READER, type Rule } from '@/shared/types';
 import {
   changeRules,
   type RuleChange,
@@ -366,9 +366,9 @@ describe("a later release's rule", () => {
   /** A rule 2.1 might store: a header name and page loads this release knows nothing of. */
   const later = {
     ...storedRule('later', 3, { order: 1 }),
-    needs: 2,
+    needs: READER + 1,
     header: 'X-Api-Key',
-    pageChromeIds: [301],
+    pageChromeIds: [301, 302],
     futureField: { kept: true },
   } as Rule;
   const others = () => [storedRule('a', 1), later, storedRule('b', 2)];
@@ -407,9 +407,8 @@ describe('an edit keeps what a later release stored', () => {
   it("keeps the fields this release doesn't know, and clears a known one the edit cleared", () => {
     const stored = {
       ...storedRule('a', 1, { label: 'Old name' }),
-      header: 'X-Api-Key',
-      pageChromeIds: [301],
       futureField: 7,
+      futureList: ['kept'],
     } as Rule;
 
     const [edited] = rulesAfter([stored], {
@@ -417,13 +416,69 @@ describe('an edit keeps what a later release stored', () => {
       data: input('a', { site: 'x.com' }),
     });
 
-    expect(edited).toMatchObject({
-      site: 'x.com',
-      header: 'X-Api-Key',
-      pageChromeIds: [301],
-      futureField: 7,
-    });
+    expect(edited).toMatchObject({ site: 'x.com', futureField: 7, futureList: ['kept'] });
     expect(edited).not.toHaveProperty('label');
+  });
+});
+
+describe('a header name', () => {
+  const raw = (header: string | undefined) =>
+    add({
+      ...input('a'),
+      scheme: 'Raw',
+      token: 'key-1',
+      ...(header === undefined ? {} : { header }),
+    });
+
+  it('is stored for an "As is" rule, as typed, and the rule needs 2.1 to read it', () => {
+    expect(rulesAfter([], raw('X-Api-Key'))[0]).toMatchObject({ header: 'X-Api-Key', needs: 2 });
+  });
+
+  it.each(['Authorization', 'authorization', 'AUTHORIZATION', ''])(
+    'is the default when it is "%s": not stored, and the rule needs nothing new',
+    (header) => {
+      const [rule] = rulesAfter([], raw(header));
+      expect(rule).not.toHaveProperty('header');
+      expect(rule).not.toHaveProperty('needs');
+    },
+  );
+
+  it.each(['Bearer', 'Basic'] as const)(
+    'is never stored for %s, which sets Authorization',
+    (scheme) => {
+      const [rule] = rulesAfter(
+        [],
+        add({ ...input('a'), scheme, username: 'me', header: 'X-Api-Key' }),
+      );
+      expect(rule).not.toHaveProperty('header');
+      expect(rule).not.toHaveProperty('needs');
+    },
+  );
+
+  it('cleared by an edit goes, and so does needs: 2.0.1 can read the rule again', () => {
+    const [named] = rulesAfter([], raw('X-Api-Key'));
+    const [plain] = rulesAfter([named as Rule], {
+      type: 'UPDATE_RULE',
+      data: { ...input('a'), scheme: 'Raw', token: 'key-1' },
+    });
+    expect(plain).not.toHaveProperty('header');
+    expect(plain).not.toHaveProperty('needs');
+  });
+
+  it.each([
+    ['X-A B', "can't have spaces"],
+    ['X-A:', "can't have spaces"],
+    ['Cookie', 'sign you out'],
+    ['host', 'wrong site'],
+    ['Content-Length', 'breaks the request'],
+  ])('"%s" is refused on save', (header, reason) => {
+    const changed = changeRules([], raw(header), 9, 50);
+    expect('error' in changed && changed.error).toContain(reason);
+  });
+
+  it('is not checked on a rule that is off, so one can always be turned off', () => {
+    const off = add({ ...input('a'), scheme: 'Raw', token: 'k', header: 'Cookie', enabled: false });
+    expect(rulesAfter([], off)).toHaveLength(1);
   });
 });
 

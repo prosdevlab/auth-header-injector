@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Rule } from '@/shared/types';
+import { READER, type Rule } from '@/shared/types';
 import {
   changesOf,
   inUse,
@@ -129,7 +129,7 @@ describe('changesOf', () => {
 });
 
 describe("rules this version can't use", () => {
-  const newer = rule('newer', { needs: 2 });
+  const newer = rule('newer', { needs: READER + 1 });
   const broken = rule('broken', { label: 'Partner sandbox' });
 
   it('says why a rule is unused: a later release made it, or it was left out for its token', () => {
