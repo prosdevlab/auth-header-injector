@@ -51,6 +51,16 @@ describe('matchedOn', () => {
     expect(await matchedOn(dnr, 7, async () => rules)).toEqual({ status: 'ok', matches: [] });
   });
 
+  it("maps any of a page-load rule's ids to it, as one entry", async () => {
+    const paged: Rule = { ...rule('p', 3), pageLoads: true, needs: 2, pageChromeIds: [40, 41] };
+    const dnr = chromeAnswering([match(40, 100), match(41, 200), match(3, 50)]);
+
+    expect(await matchedOn(dnr, 7, async () => [paged])).toEqual({
+      status: 'ok',
+      matches: [{ rule: paged, at: 200, count: 3 }],
+    });
+  });
+
   it('types the quota error, after exactly one call', async () => {
     const message = 'This request exceeds the MAX_GETMATCHEDRULES_CALLS_PER_INTERVAL quota.';
     const dnr = { getMatchedRules: vi.fn().mockRejectedValue(new Error(message)) };

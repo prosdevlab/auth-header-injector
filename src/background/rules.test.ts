@@ -341,3 +341,33 @@ describe('a rule that names its header', () => {
     expect(ids([named('a', 'a.com', 'authorization'), rule('b', 'a.com')])).toEqual([['a', 'b']]);
   });
 });
+
+describe('a rule with page loads', () => {
+  const paged = (id: string, pattern: string): Rule => ({
+    ...rule(id, pattern),
+    pageLoads: true,
+    needs: 2,
+    pageChromeIds: [900, 901],
+  });
+
+  it('is three Chrome rules at one priority: requests, GET page opens, and same-site frames', () => {
+    const [requests, pages, frames, ...rest] = toChromeRules([paged('p', 'a.com')]);
+    expect(rest).toEqual([]);
+    expect(new Set([requests, pages, frames].map((r) => r?.priority)).size).toBe(1);
+    expect(pages).toMatchObject({
+      id: 900,
+      condition: { urlFilter: '||a.com^', resourceTypes: ['main_frame'], requestMethods: ['get'] },
+    });
+    expect(frames).toMatchObject({
+      id: 901,
+      condition: { urlFilter: '||a.com^', resourceTypes: ['sub_frame'], domainType: 'firstParty' },
+    });
+    expect(requests?.condition.resourceTypes).toEqual(['xmlhttprequest', 'other']);
+    expect(pages?.action).toEqual(requests?.action);
+  });
+
+  it('is one Chrome rule once page loads is off, though it keeps its ids', () => {
+    const { pageLoads: _off, ...off } = paged('p', 'a.com');
+    expect(toChromeRules([off]).map((r) => r.id)).toEqual([off.chromeId]);
+  });
+});

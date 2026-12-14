@@ -521,3 +521,56 @@ describe('a token with a line break', () => {
     expect(rulesAfter([stored], { type: 'UPDATE_RULE', data: off })[0]?.enabled).toBe(false);
   });
 });
+
+describe('page loads', () => {
+  const paged = (id: string, extra: Partial<RuleInput> = {}) =>
+    input(id, { site: `${id}.com`, pageLoads: true, ...extra });
+
+  it('gives a new rule two page-load ids after its chromeId, and the rule needs 2.1 to read it', () => {
+    const changed = changeRules([], add(paged('a')), 9, 50);
+    if ('error' in changed) throw new Error(changed.error);
+    expect(changed.rules[0]).toMatchObject({
+      chromeId: 9,
+      pageLoads: true,
+      pageChromeIds: [10, 11],
+      needs: 2,
+    });
+    expect(changed.nextChromeId).toBe(12);
+  });
+
+  it('gives a rule its ids when an edit turns page loads on, keeps them off, and reuses them on again', () => {
+    const update = (rule: RuleInput) => ({ type: 'UPDATE_RULE' as const, data: rule });
+    const on = changeRules([storedRule('a', 1)], update(paged('a')), 9, 50);
+    if ('error' in on) throw new Error(on.error);
+    expect(on.rules[0]).toMatchObject({ chromeId: 1, pageChromeIds: [9, 10], needs: 2 });
+    expect(on.nextChromeId).toBe(11);
+
+    const off = changeRules(on.rules, update(input('a')), on.nextChromeId, 60);
+    if ('error' in off) throw new Error(off.error);
+    expect(off.rules[0]).toMatchObject({ pageChromeIds: [9, 10] });
+    expect(off.rules[0]).not.toHaveProperty('pageLoads');
+    expect(off.rules[0]).not.toHaveProperty('needs');
+
+    const again = changeRules(off.rules, update(paged('a')), off.nextChromeId, 70);
+    if ('error' in again) throw new Error(again.error);
+    expect(again.rules[0]).toMatchObject({ pageChromeIds: [9, 10], pageLoads: true });
+    expect(again.nextChromeId).toBe(11);
+  });
+
+  it('ignores page-load ids the panel sends: only the worker gives them', () => {
+    const sent = { ...paged('a'), pageChromeIds: [1, 2] } as RuleInput;
+    expect(rulesAfter([], add(sent))[0]).toMatchObject({ pageChromeIds: [10, 11] });
+  });
+
+  it('refuses to restore a rule whose page-load id another rule holds now', () => {
+    const was = storedRule('gone', 3, { pageLoads: true, needs: 2, pageChromeIds: [7, 8] });
+    const holder = storedRule('b', 8);
+    const changed = changeRules(
+      [holder],
+      { type: 'RESTORE_RULE', data: { rule: was, index: 0 } },
+      9,
+      50,
+    );
+    expect(changed).toEqual({ error: expect.stringContaining('changed meanwhile') });
+  });
+});

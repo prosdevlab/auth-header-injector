@@ -38,6 +38,11 @@ export function headerValue(rule: Pick<Rule, 'scheme' | 'token' | 'username'>): 
   }
 }
 
+/** Every Chrome rule id a rule holds: its `chromeId`, then its page-load ids if it was ever given them. */
+export function chromeIdsOf(rule: Pick<Rule, 'chromeId' | 'pageChromeIds'>): number[] {
+  return [rule.chromeId, ...(Array.isArray(rule.pageChromeIds) ? rule.pageChromeIds : [])];
+}
+
 /** Whether this release can read the rule: one made by a later release is left alone. */
 export function readable(rule: Pick<Rule, 'needs'>): boolean {
   return (rule.needs ?? 1) <= READER;
@@ -152,17 +157,17 @@ export function byPrecedence(a: Rule, b: Rule): number {
 
 /**
  * The Chrome rules for the enabled rules: each with its `chromeId` and its own priority, highest first in
- * precedence, so no two tie in Chrome. A rule from a later release, or one whose value Chrome would
+ * precedence, so no two tie in Chrome. A rule with page loads adds two more, at the same priority: page
+ * opens and same-site frames, with its `pageChromeIds`. A rule from a later release, or one whose value Chrome would
  * refuse, is left out.
  */
 export function toChromeRules(rules: Rule[]): ChromeRule[] {
   const sorted = rules
     .filter((rule) => rule.enabled && readable(rule) && !badValue(rule))
     .sort(byPrecedence);
-  return sorted.map((rule, index) => ({
-    id: rule.chromeId,
-    priority: 1000 + sorted.length - index,
-    action: {
+  return sorted.flatMap((rule, index) => {
+    const priority = 1000 + sorted.length - index;
+    const action = {
       type: 'modifyHeaders' as chrome.declarativeNetRequest.RuleActionType,
       requestHeaders: [
         {
@@ -171,16 +176,43 @@ export function toChromeRules(rules: Rule[]): ChromeRule[] {
           value: headerValue(rule),
         },
       ],
-    },
-    condition: {
-      ...conditionOf(rule),
-      resourceTypes: [
-        'xmlhttprequest' as chrome.declarativeNetRequest.ResourceType,
-        'other' as chrome.declarativeNetRequest.ResourceType,
-      ],
-    },
-  }));
+    };
+    const where = conditionOf(rule);
+    const requests: ChromeRule = {
+      id: rule.chromeId,
+      priority,
+      action,
+      condition: { ...where, resourceTypes: [type('xmlhttprequest'), type('other')] },
+    };
+    if (!rule.pageLoads || !rule.pageChromeIds) return [requests];
+    const [pageId, frameId] = rule.pageChromeIds;
+    // A page opening: GET only, so a form posted from another site carries no token.
+    const pages: ChromeRule = {
+      id: pageId,
+      priority,
+      action,
+      condition: {
+        ...where,
+        resourceTypes: [type('main_frame')],
+        requestMethods: ['get' as chrome.declarativeNetRequest.RequestMethod],
+      },
+    };
+    // A frame, only from a page on the same site: Chrome compares the request's initiator.
+    const frames: ChromeRule = {
+      id: frameId,
+      priority,
+      action,
+      condition: {
+        ...where,
+        resourceTypes: [type('sub_frame')],
+        domainType: 'firstParty' as chrome.declarativeNetRequest.DomainType,
+      },
+    };
+    return [requests, pages, frames];
+  });
 }
+
+const type = (name: string) => name as chrome.declarativeNetRequest.ResourceType;
 
 /** Two enabled rules that can match the same request with equal standing, and the one that wins now. */
 export interface Tie {

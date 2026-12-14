@@ -5,12 +5,23 @@
 
 import type { AuthScheme, Rule } from '../shared/types';
 import { headerProblem, sameHeader } from './headers';
-import { badValue, conditionOf, headerValue, overLimit, readable, urlFilterOf } from './rules';
+import {
+  badValue,
+  chromeIdsOf,
+  conditionOf,
+  headerValue,
+  overLimit,
+  readable,
+  urlFilterOf,
+} from './rules';
 import { getNextChromeId, getRules, type StorageArea, setRules } from './storage';
 import { checkFilter } from './utils/filters';
 
 /** A rule as the panel sends it. A Basic rule's `token` is its password. */
-export type RuleInput = Omit<Rule, 'chromeId' | 'order' | 'createdAt' | 'updatedAt' | 'needs'>;
+export type RuleInput = Omit<
+  Rule,
+  'chromeId' | 'order' | 'createdAt' | 'updatedAt' | 'needs' | 'pageChromeIds'
+>;
 
 /** A person's answer to a tie: `winner` wins over `loser` where both match. */
 export interface TieAnswer {
@@ -53,6 +64,8 @@ const KNOWN = new Set<string>([
   'updatedAt',
   'needs',
   'header',
+  'pageLoads',
+  'pageChromeIds',
 ]);
 
 /**
@@ -87,7 +100,9 @@ function apply(stored: Rule[], change: RuleChange, next: number, now: number): C
         return { error: 'A rule with this id already exists.' };
       }
       const rule = toStored(change.data, { chromeId: next, createdAt: now }, now);
-      return 'error' in rule ? rule : { rules: [...stored, rule], nextChromeId: next + 1 };
+      if ('error' in rule) return rule;
+      const [given, after] = withPageIds(rule, next + 1);
+      return { rules: [...stored, given], nextChromeId: after };
     }
     case 'UPDATE_RULE': {
       const before = stored.find((rule) => rule.id === change.data.id);
@@ -95,21 +110,27 @@ function apply(stored: Rule[], change: RuleChange, next: number, now: number): C
       if (!readable(before)) return { error: NEWER };
       const rule = toStored(change.data, before, now);
       if ('error' in rule) return rule;
-      return { rules: stored.map((r) => (r === before ? rule : r)), nextChromeId: next };
+      const [given, after] = withPageIds(rule, next);
+      return { rules: stored.map((r) => (r === before ? given : r)), nextChromeId: after };
     }
     case 'DELETE_RULE':
       return { rules: stored.filter((rule) => rule.id !== change.data.id), nextChromeId: next };
     case 'RESTORE_RULE': {
       // Exactly as it was: its chromeId (never reused), creation date and tie order keep its precedence.
       const { rule: was, index } = change.data;
-      if (stored.some((rule) => rule.id === was.id || rule.chromeId === was.chromeId)) {
+      const taken = new Set(stored.flatMap(chromeIdsOf));
+      if (
+        stored.some((rule) => rule.id === was.id) ||
+        chromeIdsOf(was).some((id) => taken.has(id))
+      ) {
         return { error: MOVED };
       }
       // A later release's rule goes back untouched: this release can't check what it doesn't know.
-      const rule = readable(was) ? toStored(was, was, was.updatedAt) : was;
-      if ('error' in rule) return rule;
+      const restored = readable(was) ? toStored(was, was, was.updatedAt) : was;
+      if ('error' in restored) return restored;
+      const [rule, after] = readable(was) ? withPageIds(restored, next) : [restored, next];
       const at = Math.min(Math.max(index, 0), stored.length);
-      return { rules: [...stored.slice(0, at), rule, ...stored.slice(at)], nextChromeId: next };
+      return { rules: [...stored.slice(0, at), rule, ...stored.slice(at)], nextChromeId: after };
     }
     case 'REORDER': {
       const byId = new Map(stored.map((rule) => [rule.id, rule]));
@@ -159,6 +180,9 @@ function toStored(
     createdAt: kept.createdAt,
     updatedAt: now,
     ...(named(input) ? { header: input.header } : {}),
+    ...(input.pageLoads === true ? { pageLoads: true as const } : {}),
+    // Kept once given, page loads on or off, so they're never given to another rule.
+    ...(kept.pageChromeIds === undefined ? {} : { pageChromeIds: kept.pageChromeIds }),
     ...unknownOf(kept),
   };
   // Only a rule that sets a header 2.0 can't name, or applies when a page opens, needs 2.1 to read it.
@@ -177,6 +201,15 @@ function toStored(
   if (nameRefused) return { error: nameRefused };
   const refused = checkFilter(urlFilterOf(rule));
   return refused ? { error: refused } : rule;
+}
+
+/**
+ * The rule with its page-load ids, given from the counter at `next` the first time it has page loads, and
+ * the counter after.
+ */
+function withPageIds(rule: Rule, next: number): [Rule, number] {
+  if (!rule.pageLoads || rule.pageChromeIds) return [rule, next];
+  return [{ ...rule, pageChromeIds: [next, next + 1] }, next + 2];
 }
 
 /**
