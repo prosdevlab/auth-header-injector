@@ -20,12 +20,19 @@ const REFUSED = new Map<string, string>([
   ],
 ]);
 
+/** Hop-by-hop headers (RFC 9110): Chrome accepts them, but they steer the connection itself. */
+const HOP_BY_HOP = new Set(['connection', 'transfer-encoding', 'upgrade', 'te']);
+
 /** Why a rule can't set a header with this name, or undefined when it can. */
 export function headerProblem(name: string): string | undefined {
   if (!TOKEN.test(name)) {
     return "A header name can't have spaces or characters like : or ( ). Use letters, digits and hyphens, like X-Api-Key.";
   }
-  return REFUSED.get(name.toLowerCase());
+  const lower = name.toLowerCase();
+  if (HOP_BY_HOP.has(lower)) {
+    return `${name} is about the connection, not the request: setting it can break every request to the site.`;
+  }
+  return REFUSED.get(lower);
 }
 
 /** Why a header can't carry this value, or undefined when it can: Chrome refuses CR, LF and NUL. */

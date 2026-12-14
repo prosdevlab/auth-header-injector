@@ -44,27 +44,20 @@ const chromeAccepts = async (
 };
 
 /** The names Auth HI! refuses though Chrome accepts them. */
-const OURS = ['Cookie', 'Host', 'Content-Length'];
+const OURS = [
+  'Cookie',
+  'Host',
+  'Content-Length',
+  'Connection',
+  'Transfer-Encoding',
+  'Upgrade',
+  'TE',
+];
 
 test('Chrome refuses the header names Auth HI! calls invalid, and accepts the ones it refuses itself', async ({
   extension,
 }) => {
-  const names = [
-    'X-Api-Key',
-    'x-ok',
-    'Authorization',
-    'X-A B',
-    'X-A:',
-    'X(A)',
-    'é',
-    '',
-    ...OURS,
-    // Hop-by-hop: Auth HI! doesn't refuse them; this records what Chrome does.
-    'Connection',
-    'Transfer-Encoding',
-    'Upgrade',
-    'TE',
-  ];
+  const names = ['X-Api-Key', 'x-ok', 'Authorization', 'X-A B', 'X-A:', 'X(A)', 'é', '', ...OURS];
   const accepted = await chromeAccepts(
     extension,
     names.map((header) => ({ header, value: 'v' })),
