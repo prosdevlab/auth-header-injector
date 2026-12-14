@@ -1,6 +1,6 @@
 {
   "name": "auth-header-injector",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Add an Authorization header to the requests you choose, by site: Bearer, Basic or as is. Tokens stay on your computer.",
   "type": "module",
   "scripts": {
