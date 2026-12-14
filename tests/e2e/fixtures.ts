@@ -79,7 +79,8 @@ const html = (body: string): Served => ({
 /**
  * The echo server's pages, for page loads: everything else answers with the headers it received, as JSON.
  * - `/`, `/page/*`: a page.
- * - `/form?action=…`: a form that POSTs (or GETs, with `method=get`) to `action`, submitted by `#go`.
+ * - `/form?action=…`: a form that POSTs (or GETs, with `method=get`) to `action`, submitted by `#go`; with
+ *   `target=…`, into a frame of that name on the page.
  * - `/frame?src=…`: a page framing `src`.
  * - `/link?href=…`: a page with a link `#go` to `href`.
  * - `/redirect?to=…`: a 302 to `to`.
@@ -94,7 +95,7 @@ function pageFor(url: URL): Served | undefined {
       return html('');
     case '/form':
       return html(
-        `<form method="${q('method') || 'post'}" action="${attr(q('action'))}"><input name="a" value="1"><button id="go">Go</button></form>`,
+        `<form method="${q('method') || 'post'}" action="${attr(q('action'))}"${q('target') ? ` target="${attr(q('target'))}"` : ''}><input name="a" value="1"><button id="go">Go</button></form>${q('target') ? `<iframe name="${attr(q('target'))}"></iframe>` : ''}`,
       );
     case '/frame':
       return html(`<iframe id="framed" src="${attr(q('src'))}"></iframe>`);

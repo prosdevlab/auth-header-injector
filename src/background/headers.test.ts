@@ -4,9 +4,12 @@ import { headerProblem, sameHeader, valueProblem } from './headers';
 // Held to Chrome's own refusals by tests/e2e/headers.spec.ts; these are Auth HI!'s additions and the edges.
 
 describe('headerProblem', () => {
-  it.each(['X-Api-Key', 'x-ok', 'Authorization', "a!#$%&'*+-.^_`|~9"])('accepts %s', (name) => {
-    expect(headerProblem(name)).toBeUndefined();
-  });
+  it.each(['X-Api-Key', 'x-ok', 'Authorization', "a!#$%&'*+-.^_`|~9", 'constructor', '__proto__'])(
+    'accepts %s',
+    (name) => {
+      expect(headerProblem(name)).toBeUndefined();
+    },
+  );
 
   it.each(['', 'X-A B', 'X-A:', 'X(A)', 'é', 'a\tb'])('refuses "%s", not an HTTP token', (name) => {
     expect(headerProblem(name)).toContain("can't have spaces");
