@@ -32,6 +32,10 @@ export interface Draft {
   username: string;
   label: string;
   enabled: boolean;
+  /** The header an "As is" rule sets, when it isn't Authorization; empty for none. Kept, not yet shown. */
+  header: string;
+  /** Also when a page opens. Kept, not yet shown. */
+  pageLoads: boolean;
   /** The answer to a tie: this rule wins, the other rule wins, or none yet. */
   winner: 'this' | 'other' | null;
 }
@@ -42,6 +46,8 @@ export const duplicateDraft = (rule: Rule): Draft => ({
   scheme: rule.scheme,
   token: rule.token,
   username: rule.username ?? '',
+  header: rule.header ?? '',
+  pageLoads: rule.pageLoads === true,
 });
 
 /** A new rule: this site only, Bearer, on. */
@@ -56,6 +62,8 @@ export const newDraft = (site = ''): Draft => ({
   username: '',
   label: '',
   enabled: true,
+  header: '',
+  pageLoads: false,
   winner: null,
 });
 
@@ -78,6 +86,8 @@ export const toDraft = (rule: Rule): Draft => ({
   username: rule.username ?? '',
   label: rule.label ?? '',
   enabled: rule.enabled,
+  header: rule.header ?? '',
+  pageLoads: rule.pageLoads === true,
 });
 
 /** The site as stored: trimmed and lowercased, without a `*.` (the scope says that). */
@@ -111,6 +121,9 @@ export const toRuleInput = (draft: Draft, id: string): RuleInput => {
     token: basic ? draft.token : draft.token.trim(),
     ...(basic ? { username: draft.username.trim() } : {}),
     ...(draft.label.trim() ? { label: draft.label.trim() } : {}),
+    // The worker keeps a header name only for an "As is" rule.
+    ...(draft.scheme === 'Raw' && draft.header.trim() ? { header: draft.header.trim() } : {}),
+    ...(draft.pageLoads ? { pageLoads: true as const } : {}),
     enabled: draft.enabled,
   };
 };

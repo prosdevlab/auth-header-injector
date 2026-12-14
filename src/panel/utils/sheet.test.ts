@@ -5,6 +5,7 @@ import {
   breakIn,
   coverageOf,
   type Draft,
+  duplicateDraft,
   errorsOf,
   failureOf,
   LINE_BREAK,
@@ -342,5 +343,41 @@ describe('a token with a line break', () => {
     const fixed = sheetReducer(editing, { type: 'removeBreak' });
     expect(fixed.draft.token).toBe('saved-secret-9f2c');
     expect(fixed.replacing).toBe(false);
+  });
+});
+
+describe('a header name and page loads, which the sheet keeps but does not show yet', () => {
+  const named = stored('k', {
+    scheme: 'Raw',
+    token: 'key-1',
+    header: 'X-Api-Key',
+    pageLoads: true,
+    needs: 2,
+    pageChromeIds: [20, 21],
+  });
+
+  it('survive an edit of another field', () => {
+    const input = toRuleInput({ ...toDraft(named), label: 'Renamed' }, 'k');
+    expect(input).toMatchObject({ label: 'Renamed', header: 'X-Api-Key', pageLoads: true });
+    expect(input).not.toHaveProperty('pageChromeIds');
+  });
+
+  it('are kept by a duplicate', () => {
+    expect(toRuleInput(duplicateDraft(named), 'copy')).toMatchObject({
+      header: 'X-Api-Key',
+      pageLoads: true,
+    });
+  });
+
+  it('send no header name once the kind is no longer "As is"', () => {
+    const input = toRuleInput({ ...toDraft(named), scheme: 'Bearer' }, 'k');
+    expect(input).not.toHaveProperty('header');
+    expect(input).toMatchObject({ pageLoads: true });
+  });
+
+  it('are absent from a plain rule', () => {
+    const input = toRuleInput(draft(), 'p');
+    expect(input).not.toHaveProperty('header');
+    expect(input).not.toHaveProperty('pageLoads');
   });
 });
