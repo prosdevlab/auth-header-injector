@@ -20,6 +20,10 @@ describe('headerProblem', () => {
     ['COOKIE', 'sign you out'],
     ['Host', 'wrong site'],
     ['content-length', 'breaks the request'],
+    ['Connection', 'Connection is about the connection'],
+    ['transfer-encoding', 'transfer-encoding is about the connection'],
+    ['Upgrade', 'about the connection'],
+    ['TE', 'TE is about the connection'],
   ])('refuses %s, which Chrome accepts, and says why', (name, reason) => {
     expect(headerProblem(name)).toContain(reason);
   });
