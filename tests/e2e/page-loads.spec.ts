@@ -67,6 +67,14 @@ test.describe('a rule with page loads', () => {
     expect(authOn('/page/posted-across')).toEqual([null]);
   });
 
+  test("doesn't send it when a page on its site posts a form into a frame", async ({
+    extension,
+  }) => {
+    const page = await extension.page(`${site}/form?action=/page/posted-in-frame&target=inner`);
+    await page.click('#go');
+    await expect.poll(() => authOn('/page/posted-in-frame')).toEqual([null]);
+  });
+
   test('sends it to a frame in a page on the same site, not in a page on another site', async ({
     extension,
   }) => {
@@ -99,7 +107,7 @@ test.describe('a rule with page loads', () => {
       `${site}/speculate?prefetch=/page/prefetched&prerender=/page/prerendered`,
     );
     await expect.poll(() => authOn('/page/prerendered'), { timeout: 10_000 }).toEqual([TOKEN]);
-    expect(authOn('/page/prefetched')).toEqual([TOKEN]);
+    await expect.poll(() => authOn('/page/prefetched'), { timeout: 10_000 }).toEqual([TOKEN]);
 
     await page.goto(`${site}/page/one`);
     await page.goto(`${site}/page/two`);

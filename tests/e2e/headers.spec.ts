@@ -116,13 +116,13 @@ test('two rules setting one header in different case: the higher priority value 
   const host = `localhost:${echoPort}`;
   const site = `http://${host}`;
   // The path rule is more specific, so it has the higher priority on /echo.
-  await extension.add(rule('site', host, 'site-token'), {
-    ...rule('path', `${host}/echo`, 'path-value'),
-    scheme: 'Raw',
-    header: 'authorization',
-  });
-  await expect.poll(() => extension.header(site, '/echo')).toBe('path-value');
-  await expect.poll(() => extension.header(site, '/other')).toBe('Bearer site-token');
+  await extension.add(
+    { ...rule('site', host, 'site-value'), scheme: 'Raw', header: 'X-Api-Key' },
+    { ...rule('path', `${host}/echo`, 'path-value'), scheme: 'Raw', header: 'x-api-key' },
+  );
+  const apiKey = async (path: string) => (await extension.headers(site, [path]))[0]?.['x-api-key'];
+  await expect.poll(() => apiKey('/echo')).toBe('path-value');
+  await expect.poll(() => apiKey('/other')).toBe('site-value');
 
   const here = await extension.matched(site, '/echo');
   expect(

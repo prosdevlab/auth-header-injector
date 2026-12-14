@@ -360,7 +360,12 @@ describe('a rule with page loads', () => {
     });
     expect(frames).toMatchObject({
       id: 901,
-      condition: { urlFilter: '||a.com^', resourceTypes: ['sub_frame'], domainType: 'firstParty' },
+      condition: {
+        urlFilter: '||a.com^',
+        resourceTypes: ['sub_frame'],
+        requestMethods: ['get'],
+        domainType: 'firstParty',
+      },
     });
     expect(requests?.condition.resourceTypes).toEqual(['xmlhttprequest', 'other']);
     expect(pages?.action).toEqual(requests?.action);

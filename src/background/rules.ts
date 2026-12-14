@@ -158,7 +158,7 @@ export function byPrecedence(a: Rule, b: Rule): number {
 /**
  * The Chrome rules for the enabled rules: each with its `chromeId` and its own priority, highest first in
  * precedence, so no two tie in Chrome. A rule with page loads adds two more, at the same priority: page
- * opens and same-site frames, with its `pageChromeIds`. A rule from a later release, or one whose value Chrome would
+ * opens and same-site frames, GET only, with its `pageChromeIds`. A rule from a later release, or one whose value Chrome would
  * refuse, is left out.
  */
 export function toChromeRules(rules: Rule[]): ChromeRule[] {
@@ -197,7 +197,8 @@ export function toChromeRules(rules: Rule[]): ChromeRule[] {
         requestMethods: ['get' as chrome.declarativeNetRequest.RequestMethod],
       },
     };
-    // A frame, only from a page on the same site: Chrome compares the request's initiator.
+    // A frame, only from a page on the same site (Chrome compares the request's initiator), and GET only:
+    // a form posted into a frame carries no token either.
     const frames: ChromeRule = {
       id: frameId,
       priority,
@@ -205,6 +206,7 @@ export function toChromeRules(rules: Rule[]): ChromeRule[] {
       condition: {
         ...where,
         resourceTypes: [type('sub_frame')],
+        requestMethods: ['get' as chrome.declarativeNetRequest.RequestMethod],
         domainType: 'firstParty' as chrome.declarativeNetRequest.DomainType,
       },
     };
