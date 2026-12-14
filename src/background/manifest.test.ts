@@ -8,6 +8,7 @@ const ROOT = join(import.meta.dirname, '../..');
 const manifest = JSON.parse(readFileSync(join(ROOT, 'src/manifest.json'), 'utf8')) as {
   permissions: string[];
   host_permissions: string[];
+  minimum_chrome_version?: string;
 };
 
 // A new permission needs Chrome Web Store review and can disable the extension for current users until
@@ -21,6 +22,12 @@ it('asks for exactly these permissions', () => {
     'tabs',
   ]);
   expect(manifest.host_permissions).toEqual(['<all_urls>']);
+});
+
+// 116: the side panel's open() needs it. An older Chrome isn't offered the update and keeps the version it
+// has.
+it('needs Chrome 116 or later', () => {
+  expect(manifest.minimum_chrome_version).toBe('116');
 });
 
 it('watches no requests: no webRequest anywhere in the source', () => {
