@@ -4,6 +4,7 @@
  */
 
 import { READER, type Rule } from '../shared/types';
+import { AUTHORIZATION, sameHeader, valueProblem } from './headers';
 import { calculateSpecificity, readHostPattern, toUrlFilter } from './utils/patterns';
 
 type ChromeRule = chrome.declarativeNetRequest.Rule;
@@ -23,7 +24,7 @@ export function overLimit(before: Rule[], after: Rule[]): string | undefined {
 }
 
 /**
- * The Authorization header's value. A Basic rule's token is its password: the header carries `Basic `
+ * The header's value. A Basic rule's token is its password: the header carries `Basic `
  * and the base64 of `username:password`, from their UTF-8 bytes.
  */
 export function headerValue(rule: Pick<Rule, 'scheme' | 'token' | 'username'>): string {
@@ -47,7 +48,7 @@ export function readable(rule: Pick<Rule, 'needs'>): boolean {
  * rule at once. A Basic password is safe: it goes in base64.
  */
 export function badValue(rule: Pick<Rule, 'scheme' | 'token' | 'username'>): boolean {
-  return /[\r\n\0]/.test(headerValue(rule));
+  return valueProblem(headerValue(rule)) !== undefined;
 }
 
 /** The enabled rules this release can read but can't send, for their value: left out of Chrome's rules. */
@@ -165,7 +166,7 @@ export function toChromeRules(rules: Rule[]): ChromeRule[] {
       type: 'modifyHeaders' as chrome.declarativeNetRequest.RuleActionType,
       requestHeaders: [
         {
-          header: 'Authorization',
+          header: rule.header ?? AUTHORIZATION,
           operation: 'set' as chrome.declarativeNetRequest.HeaderOperation,
           value: headerValue(rule),
         },
@@ -188,7 +189,8 @@ export interface Tie {
 }
 
 /**
- * Pairs of enabled rules a person should order: the same `site`, `path` and `filter`, or the same
+ * Pairs of enabled rules a person should order, among rules that set the same header (different headers
+ * both arrive): the same `site`, `path` and `filter`, or the same
  * specificity on hosts and paths that overlap (`example.com/v1` and `api.example.com` both match
  * `api.example.com/v1`). The winner is the rule Chrome applies today. A rule from a later release isn't
  * applied, so it ties with nothing.
@@ -198,6 +200,7 @@ export function findTies(rules: Rule[]): Tie[] {
   const ties: Tie[] = [];
   enabled.forEach((a, i) => {
     for (const b of enabled.slice(i + 1)) {
+      if (!sameHeader(a.header, b.header)) continue;
       if (!samePlace(a, b) && !(sameSpecificity(a, b) && overlap(a, b))) continue;
       ties.push({ rules: [a, b], winner: byPrecedence(a, b) <= 0 ? a : b });
     }

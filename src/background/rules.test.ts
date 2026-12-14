@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AuthScheme, Rule } from '@/shared/types';
+import { type AuthScheme, READER, type Rule } from '@/shared/types';
 import {
   badValue,
   conditionOf,
@@ -280,10 +280,12 @@ describe('an exact site', () => {
 });
 
 describe('rules this release leaves alone', () => {
-  it('reads a rule with no needs, or needs 1, and not one that needs a later release', () => {
+  it('reads a rule with no needs, or needs up to READER, and not one that needs a later release', () => {
+    expect(READER).toBe(2);
     expect(readable({})).toBe(true);
     expect(readable({ needs: 1 })).toBe(true);
-    expect(readable({ needs: 2 })).toBe(false);
+    expect(readable({ needs: 2 })).toBe(true);
+    expect(readable({ needs: READER + 1 })).toBe(false);
   });
 
   it('finds a line break or NUL in the header value; a Basic password goes in base64', () => {
@@ -298,7 +300,7 @@ describe('rules this release leaves alone', () => {
   });
 
   it('sends neither to Chrome, and keeps the others', () => {
-    const later = { ...rule('later', 'a.com'), needs: 2, header: 'X-Api-Key' } as Rule;
+    const later = { ...rule('later', 'a.com'), needs: READER + 1, header: 'X-Api-Key' } as Rule;
     const broken = { ...rule('broken', 'b.com'), token: 'one\ntwo' };
     const fine = rule('fine', 'c.com');
 
@@ -310,7 +312,32 @@ describe('rules this release leaves alone', () => {
 
 describe("ties with a later release's rule", () => {
   it('leaves it out: it is never applied, so it ties with nothing', () => {
-    const later = { ...rule('later', 'a.com'), needs: 2 } as Rule;
+    const later = { ...rule('later', 'a.com'), needs: READER + 1 } as Rule;
     expect(findTies([rule('a', 'a.com'), later])).toEqual([]);
+  });
+});
+
+describe('a rule that names its header', () => {
+  const named = (id: string, pattern: string, header: string): Rule => ({
+    ...rule(id, pattern, { scheme: 'Raw' }),
+    header,
+    needs: 2,
+  });
+
+  it('sets that header in Chrome; a rule without one sets Authorization', () => {
+    const headers = toChromeRules([named('a', 'a.com', 'X-Api-Key'), rule('b', 'b.com')]).map(
+      (r) => r.action.requestHeaders?.[0]?.header,
+    );
+    expect(headers).toEqual(['X-Api-Key', 'Authorization']);
+  });
+
+  it('ties only with a rule that sets the same header, without case', () => {
+    const ids = (rules: Rule[]) => findTies(rules).map((t) => t.rules.map((r) => r.id));
+    expect(ids([named('a', 'a.com', 'X-Api-Key'), rule('b', 'a.com')])).toEqual([]);
+    expect(ids([named('a', 'a.com', 'X-A'), named('b', 'a.com', 'X-B')])).toEqual([]);
+    expect(ids([named('a', 'a.com', 'x-api-key'), named('b', 'a.com', 'X-API-KEY')])).toEqual([
+      ['a', 'b'],
+    ]);
+    expect(ids([named('a', 'a.com', 'authorization'), rule('b', 'a.com')])).toEqual([['a', 'b']]);
   });
 });

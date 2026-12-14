@@ -60,10 +60,25 @@ export interface Rule {
    * send a later release's token in the wrong header or lose what that release stored.
    */
   needs?: number;
+  /**
+   * The header the rule sets, when it isn't `Authorization`: only an "As is" (Raw) rule names one. Names
+   * are compared without case. A rule with one needs reader 2.
+   */
+  header?: string;
+  /** Also when a page opens: GET page loads, and frames from the same site. A rule with it needs reader 2. */
+  pageLoads?: true;
+  /**
+   * The ids of the rule's page-load Chrome rules, given from the same counter as `chromeId` the first time
+   * it saves with `pageLoads`, and kept after it's turned off, so they're never reused.
+   */
+  pageChromeIds?: [number, number];
 }
 
-/** The rules this release can read: every rule whose `needs` is at most this. */
-export const READER = 1;
+/**
+ * The rules this release can read: every rule whose `needs` is at most this. 1 is 2.0's rules; 2 adds a
+ * header name and page loads.
+ */
+export const READER = 2;
 
 /**
  * v2's keys, in chrome.storage.local.

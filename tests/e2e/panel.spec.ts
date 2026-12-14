@@ -1,4 +1,4 @@
-import type { Rule } from '../../src/shared/types';
+import { READER, type Rule } from '../../src/shared/types';
 import { expect, rule, test, v1Rule } from './fixtures';
 
 // The side panel's frame: Chrome's side panel can be as narrow as 320px.
@@ -88,7 +88,7 @@ test("a later release's rule has no switch, offers only Copy token and Delete, a
     enabled: true,
     createdAt: 1,
     updatedAt: 1,
-    needs: 2,
+    needs: READER + 1,
     header: 'X-Api-Key',
   };
   await extension.write('local', { rules_v2: [...stored, later] });

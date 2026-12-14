@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Rule } from '@/shared/types';
+import { READER, type Rule } from '@/shared/types';
 import { createApply, type DynamicRules, SKIPPED } from './apply';
 import { fromV1, type StorageArea } from './storage';
 import { createQueue } from './utils/serial';
@@ -231,7 +231,7 @@ describe('rebuild with a rule it leaves out', () => {
   });
 
   it("applies nothing for a later release's rule, and stores no error for it", async () => {
-    const later = { ...rule('later', 'l.com'), needs: 2, header: 'X-Api-Key' } as Rule;
+    const later = { ...rule('later', 'l.com'), needs: READER + 1, header: 'X-Api-Key' } as Rule;
     const { local, rebuild, filters } = setup({ rules_v2: [later, rule('a', 'a.com')] });
 
     expect(await rebuild()).toEqual({ status: 'applied', count: 1 });

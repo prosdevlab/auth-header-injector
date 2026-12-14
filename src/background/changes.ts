@@ -4,6 +4,7 @@
  */
 
 import type { AuthScheme, Rule } from '../shared/types';
+import { headerProblem, sameHeader } from './headers';
 import { badValue, conditionOf, headerValue, overLimit, readable, urlFilterOf } from './rules';
 import { getNextChromeId, getRules, type StorageArea, setRules } from './storage';
 import { checkFilter } from './utils/filters';
@@ -51,6 +52,7 @@ const KNOWN = new Set<string>([
   'createdAt',
   'updatedAt',
   'needs',
+  'header',
 ]);
 
 /**
@@ -156,9 +158,12 @@ function toStored(
     ...(kept.order === undefined ? {} : { order: kept.order }),
     createdAt: kept.createdAt,
     updatedAt: now,
-    ...(kept.needs === undefined ? {} : { needs: kept.needs }),
+    ...(named(input) ? { header: input.header } : {}),
     ...unknownOf(kept),
   };
+  // Only a rule that sets a header 2.0 can't name, or applies when a page opens, needs 2.1 to read it.
+  const needs = rule.header !== undefined || rule.pageLoads === true ? 2 : undefined;
+  if (needs !== undefined) rule.needs = needs;
   if (rule.filter === undefined && rule.site === '') return { error: 'Enter a site.' };
   // Only a rule that's on goes to Chrome: one Chrome refuses can still be turned off, and kept to fix.
   if (!rule.enabled) return rule;
@@ -168,8 +173,23 @@ function toStored(
     kept.token !== undefined &&
     headerValue(kept as Rule) === headerValue(rule);
   if (badValue(rule) && !same) return { error: LINE_BREAK };
+  const nameRefused = rule.header === undefined ? undefined : headerProblem(rule.header);
+  if (nameRefused) return { error: nameRefused };
   const refused = checkFilter(urlFilterOf(rule));
   return refused ? { error: refused } : rule;
+}
+
+/**
+ * Whether the input names its own header: only an "As is" rule can, and naming `Authorization`, in any
+ * case, or nothing, is the default.
+ */
+function named(input: RuleInput): input is RuleInput & { header: string } {
+  return (
+    input.scheme === 'Raw' &&
+    typeof input.header === 'string' &&
+    input.header !== '' &&
+    !sameHeader(input.header, undefined)
+  );
 }
 
 /** A stored rule's fields this release doesn't know. */

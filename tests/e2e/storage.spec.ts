@@ -1,5 +1,5 @@
 import { patternOf } from '../../src/background/rules';
-import type { AuthRule, Rule } from '../../src/shared/types';
+import { type AuthRule, READER, type Rule } from '../../src/shared/types';
 import { expect, rule, test, v1Rule } from './fixtures';
 
 // Rules live in chrome.storage.local from this release on, copied once from chrome.storage.sync, where
@@ -134,7 +134,7 @@ test("a later release's rule sends nothing, and an edit to another rule leaves i
     enabled: true,
     createdAt: 1,
     updatedAt: 1,
-    needs: 2,
+    needs: READER + 1,
     header: 'X-Api-Key',
   };
   await extension.write('local', { rules_v2: [...stored, later] });
