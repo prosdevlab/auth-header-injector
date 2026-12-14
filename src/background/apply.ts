@@ -6,7 +6,7 @@
  */
 
 import type { ApplyError, Rule } from '../shared/types';
-import { MAX_RULES, skippedForValue, toChromeRules } from './rules';
+import { chromeIdsOf, MAX_RULES, skippedForValue, toChromeRules } from './rules';
 import { getApplyError, getEnabled, getRules, type StorageArea, setApplyError } from './storage';
 
 /** The part of chrome.declarativeNetRequest this module uses. */
@@ -51,10 +51,13 @@ export function createApply({ dnr, local, serial, now = Date.now }: Options) {
     }
 
     const addRules = toChromeRules(rules);
+    // Rules, not Chrome rules: one with page loads is three, all under Chrome's own limit.
+    const ruleIds = new Set(rules.map((rule) => rule.chromeId));
+    const count = addRules.filter((chromeRule) => ruleIds.has(chromeRule.id)).length;
     try {
-      if (addRules.length > MAX_RULES) {
+      if (count > MAX_RULES) {
         throw new Error(
-          `Too many rules (${addRules.length}/${MAX_RULES}): Chrome applies at most ${MAX_RULES}.`,
+          `Too many rules (${count}/${MAX_RULES}): Chrome applies at most ${MAX_RULES}.`,
         );
       }
       await dnr.updateDynamicRules({ removeRuleIds, addRules }); // all or nothing
@@ -76,7 +79,7 @@ export function createApply({ dnr, local, serial, now = Date.now }: Options) {
     } else {
       await clearError();
     }
-    return { status: 'applied', count: addRules.length };
+    return { status: 'applied', count };
   }
 
   async function clearError(): Promise<void> {
@@ -92,11 +95,13 @@ export function createApply({ dnr, local, serial, now = Date.now }: Options) {
 /** Why a rule was left out, as the panel shows Chrome's reasons: "Chrome's reason: …". */
 export const SKIPPED = 'its token has a line break in it';
 
-/** Chrome names a rule by its id ("Rule with id 3 ..."): the rule with that `chromeId`. */
+/** Chrome names a rule by its id ("Rule with id 3 ..."): the rule holding that id, any of its own. */
 function toApplyError(cause: unknown, rules: Rule[], at: number): ApplyError {
   const message = cause instanceof Error ? cause.message : String(cause);
   const chromeId = /\bid (\d+)\b/.exec(message)?.[1];
   const rule =
-    chromeId === undefined ? undefined : rules.find((r) => r.chromeId === Number(chromeId));
+    chromeId === undefined
+      ? undefined
+      : rules.find((r) => chromeIdsOf(r).includes(Number(chromeId)));
   return rule ? { message, ruleId: rule.id, at } : { message, at };
 }

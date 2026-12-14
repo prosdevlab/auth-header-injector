@@ -159,6 +159,33 @@ describe('rebuild', () => {
     });
   });
 
+  it('counts rules, not Chrome rules: 300 with page loads apply, as 900 Chrome rules', async () => {
+    const rules = Array.from({ length: 300 }, (_, i): Rule => {
+      const base = rule(`p${i}`, `p.com/p${i}`);
+      return { ...base, pageLoads: true, needs: 2, pageChromeIds: [5000 + 2 * i, 5001 + 2 * i] };
+    });
+    const { dnr, rebuild } = setup({ rules_v2: rules });
+
+    expect(await rebuild()).toEqual({ status: 'applied', count: 300 });
+    expect(dnr.applied.size).toBe(900);
+  });
+
+  it('names the rule when Chrome refuses one of its page-load ids', async () => {
+    const paged: Rule = {
+      ...rule('paged', 'p.com'),
+      pageLoads: true,
+      needs: 2,
+      pageChromeIds: [700, 701],
+    };
+    const { dnr, rebuild } = setup({ rules_v2: [paged] });
+    dnr.refuse = (rules) =>
+      rules?.some((r) => r.id === 701)
+        ? 'Rule with id 701 specifies an incorrect value.'
+        : undefined;
+
+    expect(await rebuild()).toMatchObject({ status: 'failed', error: { ruleId: 'paged' } });
+  });
+
   it('applies the second of two rebuilds started together last', async () => {
     const { dnr, local, rebuild, filters } = setup({ rules_v2: [rule('first', 'first.com')] });
     // The first rebuild's read of Chrome's rules is slow: without the queue, it would finish last.

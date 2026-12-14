@@ -12,7 +12,7 @@ import {
   type Rule,
   STORAGE_KEYS,
 } from '../shared/types';
-import { whereOf } from './rules';
+import { chromeIdsOf, whereOf } from './rules';
 
 /** The part of a chrome.storage area this module uses. */
 export interface StorageArea {
@@ -67,7 +67,7 @@ export async function getNextChromeId(local: StorageArea): Promise<number> {
 
 function nextChromeId(stored: unknown, rules: Rule[]): number {
   const counter = typeof stored === 'number' ? stored : 1;
-  return Math.max(counter, ...rules.map((rule) => rule.chromeId + 1));
+  return Math.max(counter, ...rules.flatMap(chromeIdsOf).map((id) => id + 1));
 }
 
 /**

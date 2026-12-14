@@ -64,7 +64,11 @@ same checks CI runs.
 - **Basic** is built by the extension: `Basic ` and the base64 of `username:password`, from UTF-8
   (`headerValue` in `rules.ts`). A Basic rule's `token` is its password.
 - **Headers** are added by `declarativeNetRequest` dynamic rules, one per enabled rule, on `xmlhttprequest` and
-  `other` requests, each with its rule's `chromeId`. `rebuild()` in `apply.ts` reads the switch first: when it's
+  `other` requests, each with its rule's `chromeId`. The header is `Authorization` unless an "As is" rule names
+  another (`header`, checked by `src/background/headers.ts`). A rule with `pageLoads` adds two more at the same
+  priority, with its `pageChromeIds`: GET page opens (`main_frame`) and frames from the same site (`sub_frame`,
+  `domainType: firstParty`). A rule that uses either needs reader 2 (`needs`, `READER` in `src/shared/types.ts`):
+  an older release leaves it alone. `rebuild()` in `apply.ts` reads the switch first: when it's
   off, it applies nothing, whatever called it. Rebuilds run one at a time, after the change that caused them,
   and replace every rule in one call. If Chrome refuses the set, every rule is removed and the error is
   stored in `apply_error_v2`. A save that would leave more than 300 enabled rules is refused before it's

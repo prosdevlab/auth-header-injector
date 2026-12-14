@@ -46,6 +46,87 @@ type Message =
 
 type Area = 'local' | 'sync';
 
+/** One request the echo server received, newest last. */
+export interface Received {
+  path: string;
+  method: string;
+  /** The Host header: `localhost:<port>` or `127.0.0.1:<port>`. */
+  host: string;
+  authorization: string | null;
+  /** `Sec-Purpose` (or `Purpose`) for a prefetch or prerender. */
+  purpose: string | string[] | null;
+}
+
+const received: Received[] = [];
+
+/** The requests the echo server has received, oldest first; `clearReceived` empties the log. */
+export const requestsReceived = (): Received[] => [...received];
+export const clearReceived = (): void => {
+  received.length = 0;
+};
+
+interface Served {
+  status?: number;
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+const html = (body: string): Served => ({
+  headers: { 'content-type': 'text/html' },
+  body: `<!doctype html><title>test</title>${body}`,
+});
+
+/**
+ * The echo server's pages, for page loads: everything else answers with the headers it received, as JSON.
+ * - `/`, `/page/*`: a page.
+ * - `/form?action=…`: a form that POSTs (or GETs, with `method=get`) to `action`, submitted by `#go`.
+ * - `/frame?src=…`: a page framing `src`.
+ * - `/link?href=…`: a page with a link `#go` to `href`.
+ * - `/redirect?to=…`: a 302 to `to`.
+ * - `/sw/register`, `/sw/worker.js`: a service worker over `/sw/`, answering pages with `fetch(e.request)`.
+ * - `/speculate?prefetch=…&prerender=…`: speculation rules for those addresses.
+ */
+function pageFor(url: URL): Served | undefined {
+  const q = (name: string) => url.searchParams.get(name) ?? '';
+  const attr = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  switch (url.pathname) {
+    case '/':
+      return html('');
+    case '/form':
+      return html(
+        `<form method="${q('method') || 'post'}" action="${attr(q('action'))}"><input name="a" value="1"><button id="go">Go</button></form>`,
+      );
+    case '/frame':
+      return html(`<iframe id="framed" src="${attr(q('src'))}"></iframe>`);
+    case '/link':
+      return html(`<a id="go" href="${attr(q('href'))}">Go</a>`);
+    case '/redirect':
+      return { status: 302, headers: { location: q('to') } };
+    case '/sw/register':
+      return html(
+        `<script>navigator.serviceWorker.register('/sw/worker.js', { scope: '/sw/' }).then(() => navigator.serviceWorker.ready).then(() => { document.title = 'ready'; });</script>`,
+      );
+    case '/sw/worker.js':
+      return {
+        headers: { 'content-type': 'text/javascript' },
+        body: `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (e) => { if (e.request.mode === 'navigate') e.respondWith(fetch(e.request)); });`,
+      };
+    case '/speculate': {
+      const rules = {
+        ...(q('prefetch') ? { prefetch: [{ source: 'list', urls: [q('prefetch')] }] } : {}),
+        ...(q('prerender') ? { prerender: [{ source: 'list', urls: [q('prerender')] }] } : {}),
+      };
+      return html(`<script type="speculationrules">${JSON.stringify(rules)}</script>`);
+    }
+    default:
+      return url.pathname.startsWith('/page/') || url.pathname.startsWith('/sw/')
+        ? html(url.pathname)
+        : undefined;
+  }
+}
+
 export interface Extension {
   /** Sends a message the way the side panel does, from one of the extension's own pages. */
   send(message: Message): Promise<{ success: boolean; data?: unknown }>;
@@ -111,9 +192,20 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
     // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
     async ({}, use) => {
       const server = createServer((req, res) => {
-        if (req.url === '/') {
-          res.setHeader('content-type', 'text/html');
-          res.end('<!doctype html><title>test</title>');
+        const url = new URL(req.url ?? '/', 'http://echo');
+        received.push({
+          path: url.pathname,
+          method: req.method ?? 'GET',
+          host: req.headers.host ?? '',
+          authorization: req.headers.authorization ?? null,
+          purpose: req.headers['sec-purpose'] ?? req.headers.purpose ?? null,
+        });
+        const page = pageFor(url);
+        if (page) {
+          if (page.status) res.statusCode = page.status;
+          for (const [name, value] of Object.entries(page.headers ?? {}))
+            res.setHeader(name, value);
+          res.end(page.body ?? '');
           return;
         }
         res.setHeader('content-type', 'application/json');

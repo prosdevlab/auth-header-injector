@@ -117,6 +117,16 @@ describe('getNextChromeId', () => {
     const local = area({ next_chrome_id_v2: 2, rules_v2: [fromV1(v1('1', 'a.com'), 9)] });
     expect(await getNextChromeId(local)).toBe(10);
   });
+
+  it('never gives a page-load id a stored rule holds', async () => {
+    const paged = {
+      ...fromV1(v1('1', 'a.com'), 3),
+      pageLoads: true as const,
+      pageChromeIds: [20, 21] as [number, number],
+    };
+    const local = area({ next_chrome_id_v2: 4, rules_v2: [paged] });
+    expect(await getNextChromeId(local)).toBe(22);
+  });
 });
 
 describe('migrate', () => {

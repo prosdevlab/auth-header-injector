@@ -7,6 +7,7 @@
  */
 
 import type { Rule } from '../shared/types';
+import { chromeIdsOf } from './rules';
 
 /** The part of chrome.declarativeNetRequest this module uses. */
 export interface MatchedRulesApi {
@@ -53,7 +54,10 @@ export function toMatches(
   rules: Rule[],
 ): MatchedResult {
   if ('quota' in answer) return { status: 'quota', message: answer.quota };
-  const byChromeId = new Map(rules.map((rule) => [rule.chromeId, rule]));
+  // A rule with page loads holds three ids: any of them is a match for it.
+  const byChromeId = new Map(
+    rules.flatMap((rule) => chromeIdsOf(rule).map((id) => [id, rule] as const)),
+  );
   const byRule = new Map<string, Match>();
   for (const { rule: matched, timeStamp } of answer.rulesMatchedInfo) {
     if (matched.rulesetId !== DYNAMIC) continue;
