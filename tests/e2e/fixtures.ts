@@ -1,5 +1,6 @@
-// The built extension in Playwright's Chromium, and a local server that echoes back the Authorization
-// header each request carried. Pattern from https://playwright.dev/docs/chrome-extensions.
+// The built extension in Playwright's Chromium (or Edge, with AUTH_HI_CHANNEL=msedge), and a local server
+// that echoes back the Authorization header each request carried.
+// Pattern from https://playwright.dev/docs/chrome-extensions.
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -18,7 +19,20 @@ import type { AuthRule } from '../../src/shared/types';
 import { releasedBuild } from './release';
 
 /** The built extension to test: `dist` by default, or an unpacked release zip (RELEASING.md). */
-const EXTENSION = resolve(process.env.AUTH_HI_EXTENSION ?? 'dist');
+export const EXTENSION = resolve(process.env.AUTH_HI_EXTENSION ?? 'dist');
+
+/** The browsers the suite runs in: Playwright's Chromium, or the installed Microsoft Edge. */
+const CHANNELS = ['chromium', 'msedge'] as const;
+
+/** The browser to test in: `chromium` by default, or `msedge` (RELEASING.md). Anything else is refused. */
+export const channelOf = (value: string | undefined): (typeof CHANNELS)[number] => {
+  const channel = value ?? 'chromium';
+  const known = CHANNELS.find((c) => c === channel);
+  if (!known) throw new Error(`AUTH_HI_CHANNEL is "${channel}": use ${CHANNELS.join(' or ')}`);
+  return known;
+};
+
+const CHANNEL = channelOf(process.env.AUTH_HI_CHANNEL);
 
 /** How long the extension gets to apply a change before a check that expects no header. */
 const SETTLE_MS = 1500;
@@ -130,7 +144,7 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
 
     const launch = async () => {
       context = await chromium.launchPersistentContext(profile, {
-        channel: 'chromium',
+        channel: CHANNEL,
         headless: true,
         args: [`--disable-extensions-except=${loaded}`, `--load-extension=${loaded}`],
       });

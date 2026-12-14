@@ -39,8 +39,9 @@ git tag -a vX.Y.Z -m "vX.Y.Z: <one line on what changed>"
 git push origin vX.Y.Z
 ```
 
-The tag runs `.github/workflows/release.yml`: lint, type-check, unit tests, build, the end-to-end tests, then a
-GitHub release with `auth-hi-X.Y.Z.zip` attached and notes generated from the commits.
+The tag runs `.github/workflows/release.yml`: lint, type-check, unit tests, build, then the end-to-end tests on the
+unpacked zip in Chromium and in Microsoft Edge, then a GitHub release with `auth-hi-X.Y.Z.zip` attached and notes
+generated from the commits.
 
 ## 5. Check the zip
 
@@ -49,9 +50,12 @@ you'll upload:
 
 ```bash
 unzip auth-hi-X.Y.Z.zip -d /tmp/auth-hi-X.Y.Z
-pnpm exec playwright install chromium               # once per machine
+pnpm exec playwright install chromium msedge        # once per machine
 AUTH_HI_EXTENSION=/tmp/auth-hi-X.Y.Z pnpm test:e2e
+AUTH_HI_EXTENSION=/tmp/auth-hi-X.Y.Z AUTH_HI_CHANNEL=msedge pnpm test:e2e
 ```
+
+Edge users install Auth HI! from the Chrome Web Store, so the same zip is tested in Edge.
 
 ## 6. Upload to the Chrome Web Store
 

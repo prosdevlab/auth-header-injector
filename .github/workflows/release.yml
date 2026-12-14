@@ -45,12 +45,24 @@ jobs:
       - name: Create extension zip
         run: pnpm package
       
-      # The built extension (what the zip holds), in a real Chromium, before anything is released.
-      - name: Install Playwright's Chromium
-        run: pnpm exec playwright install --with-deps chromium
+      # The zip itself, unpacked, in a real Chromium and in Microsoft Edge, before anything is released.
+      - name: Install Playwright's Chromium and Microsoft Edge
+        run: pnpm exec playwright install --with-deps chromium msedge
 
-      - name: End-to-end test
+      - name: Unpack the zip
+        run: unzip -q auth-hi-*.zip -d "$RUNNER_TEMP/release"
+
+      - name: End-to-end test the zip in Chromium
         run: pnpm test:e2e
+        env:
+          AUTH_HI_EXTENSION: ${{ runner.temp }}/release
+          AUTH_HI_CHANNEL: chromium
+
+      - name: End-to-end test the zip in Microsoft Edge
+        run: pnpm test:e2e
+        env:
+          AUTH_HI_EXTENSION: ${{ runner.temp }}/release
+          AUTH_HI_CHANNEL: msedge
 
       # A manual run on a branch only builds and tests; a release needs a v* tag.
       - name: Create GitHub Release

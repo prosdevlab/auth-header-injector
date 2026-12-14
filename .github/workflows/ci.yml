@@ -11,9 +11,16 @@ permissions:
   contents: read
 
 jobs:
+  # The same checks twice, in parallel: the end-to-end tests in Playwright's Chromium and in Microsoft Edge.
   build:
     runs-on: ubuntu-latest
-    
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, msedge]
+    env:
+      AUTH_HI_CHANNEL: ${{ matrix.browser }}
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,9 +51,9 @@ jobs:
       - name: Test
         run: pnpm test
 
-      # The built extension in a real Chromium (tests/e2e, Playwright Test): what a fake Chrome can't check.
-      - name: Install Playwright's Chromium
-        run: pnpm exec playwright install --with-deps chromium
+      # The built extension in a real browser (tests/e2e, Playwright Test): what a fake Chrome can't check.
+      - name: Install the browser
+        run: pnpm exec playwright install --with-deps "$AUTH_HI_CHANNEL"
 
       - name: End-to-end test
         run: pnpm test:e2e
@@ -56,7 +63,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-traces
+          name: e2e-traces-${{ matrix.browser }}
           path: test-results/
           retention-days: 7
 
