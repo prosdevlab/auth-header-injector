@@ -64,7 +64,7 @@ same checks CI runs.
 - **Basic** is built by the extension: `Basic ` and the base64 of `username:password`, from UTF-8
   (`headerValue` in `rules.ts`). A Basic rule's `token` is its password.
 - **Headers** are added by `declarativeNetRequest` dynamic rules, one per enabled rule, on `xmlhttprequest` and
-  `other` requests, each with its rule's `chromeId`. The header is `Authorization` unless an "As is" rule names
+  `other` requests, each with its rule's `chromeId`. The header is `Authorization` unless a Custom (`Raw`) rule names
   another (`header`, checked by `src/background/headers.ts`). A rule with `pageLoads` adds two more at the same
   priority, with its `pageChromeIds`: GET page opens (`main_frame`) and frames from the same site (`sub_frame`,
   `domainType: firstParty`). A rule that uses either needs reader 2 (`needs`, `READER` in `src/shared/types.ts`):

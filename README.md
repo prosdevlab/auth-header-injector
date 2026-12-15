@@ -10,7 +10,8 @@ For developers who test APIs and staging sites with different tokens, without pa
 
 - **By site:** a rule names a site, and optionally a path. It covers that site only, or the site and its
   subdomains.
-- **Bearer, Basic or as is:** paste a token, give a user name and password, or write the whole header value.
+- **Bearer, Basic or Custom:** paste a token, give a user name and password, or write the whole header value,
+  in the header you name, such as `X-API-Key`.
 - **This page:** the side panel shows which rule's header Chrome added on the tab you're on, from Chrome's own
   record.
 - **Stays on your computer:** rules and tokens are kept in Chrome's local storage. Nothing is tracked, and nothing
@@ -68,10 +69,11 @@ Leave the path empty to cover every path.
 
 ### When two rules match
 
-Each request gets one header: the most specific rule's. A rule is more specific when it names more of the host
+Rules that set the same header compete: a request gets it from the most specific rule. A rule is more specific
+when it names more of the host
 (`api.example.com` beats `example.com`), more of the path (`/v1/admin` beats `/v1`), or covers this site only.
 When two rules are equally specific, the sheet asks which one wins, and **Try an address** shows which rule's
-header an address would get.
+header an address would get. Rules that set different headers don't compete: each header is sent.
 
 ### Advanced: write the filter yourself
 
@@ -86,9 +88,14 @@ the filter as Chrome will, and **Try an address** works here too.
 | --- | --- | --- |
 | **Bearer** | a token | `Authorization: Bearer <token>` |
 | **Basic** | a user name and a password | `Authorization: Basic <base64 of user:password>` |
-| **As is** | the whole value | `Authorization: <value>`, such as `Token abc123` |
+| **Custom** | a header name and the whole value | `<header>: <value>`, such as `Authorization: Token abc123` or `X-API-Key: abc123` |
 
 For Bearer, paste only the token, not the word `Bearer`.
+
+Custom sends `Authorization` unless you name another header, such as `X-API-Key`; Bearer and Basic always send
+`Authorization`. Auth HI! won't set a header that Chrome or the site depends on, such as `Cookie` or `Host`, and
+the sheet says why. A site that needs two headers takes two Custom rules: for Cloudflare Access, one sends
+`CF-Access-Client-Id` and the other `CF-Access-Client-Secret`, and both are sent.
 
 ## Privacy and permissions
 
@@ -113,6 +120,12 @@ Version 2 copies your rules and the on/off switch from Chrome sync once, the fir
 changed. From then on, rules stay on each computer. The copy in Chrome sync is left as it was, so a computer still
 on 0.1.x keeps working. Every copied rule covers its site and subdomains, as it did before.
 
+### Going back to an earlier version
+
+A version before 2.1 can't send a header other than `Authorization`. It lists a Custom rule that names one as
+made by a newer Auth HI!, with an upgrade icon in place of its switch, and doesn't use it. It can delete that
+rule but not change it; the rule works again once Auth HI! is updated.
+
 ## Troubleshooting
 
 **This page says no header was added.**
@@ -127,7 +140,7 @@ on 0.1.x keeps working. Every copied rule covers its site and subdomains, as it 
 and its reason; edit it or turn it off.
 
 **The header arrives, but the server rejects it.** Check the kind: a Bearer token shouldn't start with `Bearer`,
-and a server that expects a different prefix, such as `Token`, needs **As is**.
+and a server that expects a different prefix, such as `Token`, or another header, needs **Custom**.
 
 ## Development
 

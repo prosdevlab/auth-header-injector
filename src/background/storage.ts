@@ -83,7 +83,7 @@ export function fromV1(rule: AuthRule, chromeId: number): Rule {
     chromeId,
     ...(rule.label === undefined ? {} : { label: rule.label }),
     ...where,
-    // v1's Basic token is already encoded: it becomes "As is" with the same header value, since v2's
+    // v1's Basic token is already encoded: it becomes Custom (Raw) with the same header value, since v2's
     // Basic is built from a username and password. A rule with no scheme stays Bearer.
     ...(rule.scheme === 'Basic'
       ? { scheme: 'Raw' as const, token: `Basic ${rule.token}` }

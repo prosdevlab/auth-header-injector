@@ -213,7 +213,7 @@ function withPageIds(rule: Rule, next: number): [Rule, number] {
 }
 
 /**
- * Whether the input names its own header: only an "As is" rule can, and naming `Authorization`, in any
+ * Whether the input names its own header: only a Custom (Raw) rule can, and naming `Authorization`, in any
  * case, or nothing, is the default.
  */
 function named(input: RuleInput): input is RuleInput & { header: string } {

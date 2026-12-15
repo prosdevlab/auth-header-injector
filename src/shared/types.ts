@@ -61,7 +61,7 @@ export interface Rule {
    */
   needs?: number;
   /**
-   * The header the rule sets, when it isn't `Authorization`: only an "As is" (Raw) rule names one. Names
+   * The header the rule sets, when it isn't `Authorization`: only a Custom (Raw) rule names one. Names
    * are compared without case. A rule with one needs reader 2.
    */
   header?: string;

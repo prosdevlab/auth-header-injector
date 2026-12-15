@@ -76,7 +76,7 @@ describe('fromV1', () => {
   });
 
   // v2's Basic is built from a username and password; v1's token was already encoded.
-  it('moves a Basic rule to "As is" with the same header, byte for byte', () => {
+  it('moves a Basic rule to Custom with the same header, byte for byte', () => {
     const rule = fromV1(v1('b', 'a.com', { scheme: 'Basic', token: 'dXNlcjpwYXNz' }), 1);
     expect(rule.scheme).toBe('Raw');
     expect(headerValue(rule)).toBe('Basic dXNlcjpwYXNz');
