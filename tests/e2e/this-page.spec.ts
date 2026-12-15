@@ -48,7 +48,7 @@ test('a tab switch asks for Refresh without calling Chrome; Refresh lists the ru
 
   await thisPage(panel).getByRole('button', { name: 'Refresh' }).click();
   await expect(thisPage(panel)).toContainText('Local API');
-  await expect(thisPage(panel)).toContainText('Added the header on this tab, last at');
+  await expect(thisPage(panel)).toContainText('Added Authorization on this tab, last at');
   expect(await matchedCalls(panel)).toBe(1);
 });
 
@@ -99,4 +99,28 @@ test('with Auth HI! off, This page is hidden', async ({ extension, echoPort }) =
   const { panel } = await siteAndPanel(extension, `http://127.0.0.1:${echoPort}`);
   await expect(panel.getByText('Off', { exact: true })).toBeVisible();
   await expect(thisPage(panel)).toHaveCount(0);
+});
+
+test('each entry names the header it added, and rules setting different headers get no win note', async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  await extension.add(
+    { ...rule('partner', host, 'partner-token'), label: 'Partner API' },
+    {
+      ...rule('keys', host, 'key-token'),
+      label: 'Partner keys',
+      scheme: 'Raw',
+      header: 'X-API-Key',
+    },
+  );
+  await expect.poll(() => extension.header(`http://${host}`)).toBe('Bearer partner-token');
+  const { panel } = await siteAndPanel(extension, `http://${host}`);
+
+  await thisPage(panel).getByRole('button', { name: 'Refresh' }).click();
+  await expect(thisPage(panel)).toContainText('Added Authorization on this tab, last at');
+  await expect(thisPage(panel)).toContainText('Added X-API-Key on this tab, last at');
+  await expect(thisPage(panel)).not.toContainText('wins where both match');
+  await expect(thisPage(panel)).not.toContainText("For the site's other addresses.");
 });

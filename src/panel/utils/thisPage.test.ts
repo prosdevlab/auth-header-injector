@@ -129,6 +129,28 @@ describe('matchNotes', () => {
     ]);
     expect(first).toMatchObject({ rule: winner, note });
   });
+  it('compares only rules that set the same header, case ignored; a header alone gets no note', () => {
+    const keys = rule('keys', { label: 'Partner keys', scheme: 'Raw', header: 'X-API-Key' });
+    const oldKeys = rule('old', { scheme: 'Raw', header: 'x-api-key', createdAt: 0 });
+    expect(
+      matchNotes([
+        { rule: keys, at: 3 },
+        { rule: partner, at: 2 },
+      ]).map((m) => m.note),
+    ).toEqual([undefined, undefined]);
+    const notes = matchNotes([
+      { rule: keys, at: 3 },
+      { rule: partner, at: 2 },
+      { rule: users, at: 1 },
+      { rule: oldKeys, at: 1 },
+    ]).map((m) => [m.rule.id, m.note]);
+    expect(notes).toEqual([
+      ['users', 'Path /v1/users: the longer path wins where both match.'],
+      ['partner', "For the site's other addresses."],
+      ['old', 'The older rule wins where both match.'],
+      ['keys', "For the site's other addresses."],
+    ]);
+  });
 });
 
 describe('lastAt', () => {
