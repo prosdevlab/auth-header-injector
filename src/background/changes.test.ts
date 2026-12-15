@@ -430,7 +430,7 @@ describe('a header name', () => {
       ...(header === undefined ? {} : { header }),
     });
 
-  it('is stored for an "As is" rule, as typed, and the rule needs 2.1 to read it', () => {
+  it('is stored for a Custom rule, as typed, and the rule needs 2.1 to read it', () => {
     expect(rulesAfter([], raw('X-Api-Key'))[0]).toMatchObject({ header: 'X-Api-Key', needs: 2 });
   });
 
