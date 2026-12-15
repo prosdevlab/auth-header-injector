@@ -3,6 +3,7 @@
  * `pageView` says which state to show, `matchNotes` explains two rules on one page, `lastAt` writes a time.
  */
 
+import { sameHeader } from '@/background/headers';
 import type { MatchedResult } from '@/background/matched';
 import { byPrecedence, patternOf } from '@/background/rules';
 import type { Rule } from '@/shared/types';
@@ -96,15 +97,22 @@ export const pageView = (
 };
 
 /**
- * With two rules or more on a page, a note on each, and the one Chrome uses where they both match first:
- * it says why, the others cover the rest. One rule needs no note.
+ * Rules on a page grouped by the header they set, as Chrome applies them: different headers are all sent,
+ * so only rules setting the same one compete. In a group of two or more, a note on each, and the one Chrome
+ * uses where they both match first: it says why, the others cover the rest. A rule alone needs no note.
  */
 export const matchNotes = (matches: PageMatch[]): PageMatch[] => {
-  if (matches.length < 2) return matches;
   const sorted = [...matches].sort((a, b) => byPrecedence(a.rule, b.rule));
-  const [first, second] = sorted;
-  if (!first || !second) return matches;
-  return sorted.map((match) => ({
+  const same = (a: PageMatch, b: PageMatch) => sameHeader(a.rule.header, b.rule.header);
+  // Each header's first rule leads its group, in the order Chrome ranks them.
+  const leads = sorted.filter((match, i) => sorted.findIndex((m) => same(m, match)) === i);
+  return leads.flatMap((lead) => noted(sorted.filter((match) => same(match, lead))));
+};
+
+const noted = (group: PageMatch[]): PageMatch[] => {
+  const [first, second] = group;
+  if (!first || !second) return group;
+  return group.map((match) => ({
     ...match,
     note:
       match.rule.id === first.rule.id

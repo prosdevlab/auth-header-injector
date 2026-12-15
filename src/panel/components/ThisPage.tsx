@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AUTHORIZATION } from '@/background/headers';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { nameOf } from '../utils/sheet';
@@ -100,10 +101,10 @@ function Body({ view, onAddRule }: { view: PageView; onAddRule: () => void }) {
               <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-success-container text-on-success-container">
                 <Icon name="check" size={18} />
               </span>
-              <span className="flex flex-col gap-0.5">
+              <span className="flex min-w-0 flex-col gap-0.5 break-words">
                 <span className="font-semibold">{nameOf(rule)}</span>
                 <span className="text-xs text-on-surface-variant">
-                  Added the header on this tab, last at {lastAt(at)}
+                  Added {rule.header ?? AUTHORIZATION} on this tab, last at {lastAt(at)}
                 </span>
                 {note ? <span className="text-xs text-on-surface-variant">{note}</span> : null}
               </span>
