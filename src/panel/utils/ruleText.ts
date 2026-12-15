@@ -1,18 +1,27 @@
 import { isExact } from '@/background/rules';
 import type { AuthScheme, Rule } from '@/shared/types';
 
-/** How the panel names each kind of token. Raw is stored as Raw and shown as "As is". */
-const SCHEME_NAMES: Record<AuthScheme, string> = { Bearer: 'Bearer', Basic: 'Basic', Raw: 'As is' };
+/** How the panel names each kind of token. Raw is stored as Raw and shown as "Custom". */
+const SCHEME_NAMES: Record<AuthScheme, string> = {
+  Bearer: 'Bearer',
+  Basic: 'Basic',
+  Raw: 'Custom',
+};
 
 /** Shorter than this, even 4 characters give too much of a token away. */
 const SHORT_TOKEN = 8;
 
 /**
- * A rule's token as a row shows it: its kind and its last 4 characters, never the rest. "Bearer, ends in 9f2c";
- * "As is, short token" when 4 characters would be half of it or more.
+ * A rule's token as a row shows it: its kind, or the header a Custom rule names in its place, and its last 4
+ * characters, never the rest. "Bearer, ends in 9f2c"; "X-API-Key, ends in 7c1e"; "Custom, short token" when
+ * 4 characters would be half of it or more.
  */
-export function tokenSummary(scheme: AuthScheme | undefined, token: string): string {
-  const kind = SCHEME_NAMES[scheme ?? 'Bearer'];
+export function tokenSummary(
+  scheme: AuthScheme | undefined,
+  token: string,
+  header?: string,
+): string {
+  const kind = header ?? SCHEME_NAMES[scheme ?? 'Bearer'];
   const last = lastFour(token);
   return last ? `${kind}, ends in ${last}` : `${kind}, short token`;
 }
@@ -54,5 +63,5 @@ export function coverText(rule: Rule): string {
 export function kindText(rule: Rule): string {
   return rule.scheme === 'Basic'
     ? `Basic, user ${rule.username ?? ''}`
-    : tokenSummary(rule.scheme, rule.token);
+    : tokenSummary(rule.scheme, rule.token, rule.scheme === 'Raw' ? rule.header : undefined);
 }

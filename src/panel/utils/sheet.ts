@@ -4,6 +4,7 @@
  */
 
 import type { RuleInput, TieAnswer } from '@/background/changes';
+import { AUTHORIZATION, headerProblem, sameHeader } from '@/background/headers';
 import {
   byPrecedence,
   conditionOf,
@@ -32,7 +33,7 @@ export interface Draft {
   username: string;
   label: string;
   enabled: boolean;
-  /** The header an "As is" rule sets, when it isn't Authorization; empty for none. Kept, not yet shown. */
+  /** The header a Custom (Raw) rule sets, as typed. Kept while another kind is chosen, which sets Authorization. */
   header: string;
   /** Also when a page opens. Kept, not yet shown. */
   pageLoads: boolean;
@@ -46,7 +47,7 @@ export const duplicateDraft = (rule: Rule): Draft => ({
   scheme: rule.scheme,
   token: rule.token,
   username: rule.username ?? '',
-  header: rule.header ?? '',
+  header: rule.header ?? AUTHORIZATION,
   pageLoads: rule.pageLoads === true,
 });
 
@@ -62,7 +63,7 @@ export const newDraft = (site = ''): Draft => ({
   username: '',
   label: '',
   enabled: true,
-  header: '',
+  header: AUTHORIZATION,
   pageLoads: false,
   winner: null,
 });
@@ -86,7 +87,7 @@ export const toDraft = (rule: Rule): Draft => ({
   username: rule.username ?? '',
   label: rule.label ?? '',
   enabled: rule.enabled,
-  header: rule.header ?? '',
+  header: rule.header ?? AUTHORIZATION,
   pageLoads: rule.pageLoads === true,
 });
 
@@ -121,11 +122,38 @@ export const toRuleInput = (draft: Draft, id: string): RuleInput => {
     token: basic ? draft.token : draft.token.trim(),
     ...(basic ? { username: draft.username.trim() } : {}),
     ...(draft.label.trim() ? { label: draft.label.trim() } : {}),
-    // The worker keeps a header name only for an "As is" rule.
-    ...(draft.scheme === 'Raw' && draft.header.trim() ? { header: draft.header.trim() } : {}),
+    // Only a Custom rule names its header, and only when it isn't Authorization, as the worker stores it.
+    ...(named(draft) ? { header: draft.header.trim() } : {}),
     ...(draft.pageLoads ? { pageLoads: true as const } : {}),
     enabled: draft.enabled,
   };
+};
+
+/** Whether the draft names a header of its own: a Custom rule's, other than Authorization. */
+const named = (draft: Draft) =>
+  draft.scheme === 'Raw' &&
+  draft.header.trim() !== '' &&
+  !sameHeader(draft.header.trim(), undefined);
+
+/**
+ * The header the draft sends: Authorization for Bearer and Basic, a Custom rule's name as typed; undefined
+ * while that name is empty or refused.
+ */
+export const headerOf = (draft: Draft): string | undefined => {
+  if (draft.scheme !== 'Raw') return AUTHORIZATION;
+  const name = draft.header.trim();
+  return name === '' || headerProblem(name) ? undefined : name;
+};
+
+/** The names a Custom rule's header field offers, leaving out the one it holds, in any case. */
+export const headerChips = (draft: Draft): string[] =>
+  [AUTHORIZATION, 'X-API-Key'].filter((chip) => !sameHeader(chip, draft.header.trim()));
+
+/** What Bearer or Basic says about a Custom header name it sets aside, or undefined when none is. */
+export const setAsideOf = (draft: Draft): string | undefined => {
+  const name = draft.header.trim();
+  if (draft.scheme === 'Raw' || name === '' || sameHeader(name, undefined)) return undefined;
+  return `${draft.scheme} always sends Authorization, not ${name}.`;
 };
 
 /** The draft as a stored rule would be, to compare with the others: newest unless it is `saved`. */
@@ -140,7 +168,10 @@ const asRule = (draft: Draft, saved: Rule | undefined, now: number): Rule => ({
 /** A host, with an optional `*.` and port: what the site field takes. */
 const HOST = /^(\*\.)?([a-z0-9-]+\.)*[a-z0-9-]+(:\d{1,5})?$/i;
 
-export type Field = 'site' | 'path' | 'filter' | 'token' | 'username';
+export type Field = 'site' | 'path' | 'filter' | 'header' | 'token' | 'username';
+
+/** A Custom rule with no header name: it never falls back to Authorization. */
+export const EMPTY_HEADER = 'Enter a header name, like X-API-Key.';
 
 /** Chrome refuses a header value with one of these, and with it every rule. */
 const BREAK = /[\r\n\0]/;
@@ -182,6 +213,12 @@ export const errorsOf = (draft: Draft, newToken = true): Partial<Record<Field, s
     }
     if (/\s/.test(draft.path.trim())) errors.path = "A path can't contain spaces.";
   }
+  if (draft.scheme === 'Raw') {
+    // Empty first: headerProblem('') would call it a name with the wrong characters.
+    const name = draft.header.trim();
+    const refused = name === '' ? EMPTY_HEADER : headerProblem(name);
+    if (refused) errors.header = refused;
+  }
   if (draft.scheme === 'Basic') {
     if (draft.username.trim() === '') {
       errors.username = 'Enter a username. For an API key used as a username, paste it here.';
@@ -206,36 +243,41 @@ const asFilter = (filter: string): Rule => ({
   updatedAt: 0,
 });
 
-/** The sentence saying which requests get the header, with the part to show in bold. */
-export interface Coverage {
-  before: string;
-  strong: string;
-  after: string;
+/** A piece of the sentence saying which requests get the header; `strong` ones are shown in bold. */
+export interface Piece {
+  text: string;
+  strong?: true;
 }
 
 const NOT_OPENING = ' Not when you open the page itself.';
 
-export const coverageOf = (draft: Draft): Coverage => {
+/**
+ * The sentence saying which requests get the header, naming it: in bold, or "the header you name" while a
+ * Custom rule's name is empty or refused.
+ */
+export const coverageOf = (draft: Draft): Piece[] => {
+  const header = headerOf(draft);
+  const sends: Piece[] = header
+    ? [{ text: 'Sends ' }, { text: header, strong: true }]
+    : [{ text: 'Sends the header you name' }];
   if (draft.advanced) {
-    return {
-      before: 'Sends the header on requests that match this filter, once Chrome accepts it.',
-      strong: '',
-      after: NOT_OPENING,
-    };
+    return [
+      ...sends,
+      { text: ` on requests that match this filter, once Chrome accepts it.${NOT_OPENING}` },
+    ];
   }
   const site = siteOf(draft);
-  if (site === '') {
-    return { before: 'Enter a site to see which requests get the header.', strong: '', after: '' };
-  }
+  if (site === '') return [{ text: 'Enter a site to see which requests get the header.' }];
   const subdomains = draft.scope === 'subdomains' || draft.site.trim().startsWith('*');
   const path = pathOf(draft);
   const where =
     path === undefined ? 'any path' : /[/*]$/.test(path) ? `under ${path}` : `${path} and under it`;
-  return {
-    before: 'Sends the header on requests pages make to ',
-    strong: subdomains ? `${site} and its subdomains` : `${site} only`,
-    after: `, ${where}.${NOT_OPENING}`,
-  };
+  return [
+    ...sends,
+    { text: ' on requests pages make to ' },
+    { text: subdomains ? `${site} and its subdomains` : `${site} only`, strong: true },
+    { text: `, ${where}.${NOT_OPENING}` },
+  ];
 };
 
 /** A rule's name: its label, or what it covers. */
@@ -246,14 +288,17 @@ export interface DraftTie {
   other: Rule;
 }
 
-/** The first enabled rule the draft would tie with (spec: a person decides), or null. */
+/**
+ * The first enabled rule the draft would tie with (spec: a person decides), or null. A Custom rule whose name
+ * is empty or refused sends no header yet, so it ties with none.
+ */
 export const tieOf = (
   draft: Draft,
   rules: Rule[],
   saved?: Rule,
   now = Date.now(),
 ): DraftTie | null => {
-  if (!draft.enabled || Object.keys(whereErrors(draft)).length > 0) return null;
+  if (!draft.enabled || !headerOf(draft) || Object.keys(whereErrors(draft)).length > 0) return null;
   const mine = asRule(draft, saved, now);
   const others = rules.filter((rule) => rule.id !== mine.id);
   const tie = findTies([...others, mine]).find((t) => t.rules.some((rule) => rule.id === mine.id));
@@ -278,25 +323,34 @@ const whereErrors = (draft: Draft) => {
   return { ...(site ? { site } : {}), ...(path ? { path } : {}), ...(filter ? { filter } : {}) };
 };
 
+/** Another rule sending a different header to the address: both are sent. */
+export interface AlsoSent {
+  name: string;
+  header: string;
+}
+
 /** What "Try an address" says. */
 export type TryResult =
-  | { kind: 'yes'; text: string }
+  /** `header` is undefined while a Custom rule's name is empty or refused. */
+  | { kind: 'yes'; header: string | undefined; also: AlsoSent[] }
   | { kind: 'no'; text: string }
   | {
       kind: 'other';
+      header: string | undefined;
       /** The rule whose header the address gets: its label, or its pattern without one. */
       name: string;
       /** The rule's pattern, under the name, when the name is its label. */
       pattern?: string;
       /** Why Chrome uses that rule here. */
       reason: string;
+      also: AlsoSent[];
     }
   | { kind: 'fix'; text: string };
 
 /**
  * Whether an address would get this rule's header: covered by its condition, and this rule winning there
- * over every other enabled rule that covers it, with a tie answered as the draft answers it. Null for no
- * address.
+ * over every other enabled rule that sets the same header and covers it, with a tie answered as the draft
+ * answers it. Rules setting other headers don't compete: each is sent too, and listed. Null for no address.
  */
 export const tryAddress = (
   draft: Draft,
@@ -314,30 +368,52 @@ export const tryAddress = (
     return { kind: 'no', text: 'Enter a full address, starting with https://' };
   }
   const mine = asRule(draft, saved, now);
+  const header = headerOf(draft);
   if (!covers(conditionOf(mine), typed)) {
-    return { kind: 'no', text: "This address wouldn't get the header" };
+    return { kind: 'no', text: `This address wouldn't get ${header ?? 'the header you name'}` };
   }
   if (!draft.enabled)
     return { kind: 'no', text: 'This rule is off, so no address gets its header' };
   const tie = tieOf(draft, rules, saved, now);
-  const answered = answer(
+  const covering = answer(
     rules.filter((rule) => rule.id !== mine.id),
     mine,
     tie,
     draft.winner,
+  ).filter((rule) => rule.enabled && covers(conditionOf(rule), typed));
+  // With no usable name yet, the draft competes with no rule; every other header is still sent.
+  const [same, others] = partition(
+    covering,
+    (rule) => rule.id === mine.id || (header !== undefined && sameHeader(rule.header, mine.header)),
   );
-  const winner = answered
-    .filter((rule) => rule.enabled && covers(conditionOf(rule), typed))
-    .sort(byPrecedence)[0];
-  if (!winner || winner.id === mine.id)
-    return { kind: 'yes', text: 'This address would get the header' };
+  const also = winnersByHeader(others).map((rule) => ({
+    name: nameOf(rule),
+    header: rule.header ?? AUTHORIZATION,
+  }));
+  const winner = same.sort(byPrecedence)[0];
+  if (!winner || winner.id === mine.id) return { kind: 'yes', header, also };
   return {
     kind: 'other',
+    header,
     name: nameOf(winner),
     ...(winner.label ? { pattern: patternOf(winner) } : {}),
     reason: whyFirst(winner, mine),
+    also,
   };
 };
+
+const partition = <T>(items: T[], test: (item: T) => boolean): [T[], T[]] => [
+  items.filter(test),
+  items.filter((item) => !test(item)),
+];
+
+/** The rule Chrome uses for each header among `rules`, by precedence, in the order they come first. */
+export const winnersByHeader = (rules: Rule[]): Rule[] =>
+  [...rules]
+    .sort(byPrecedence)
+    .filter(
+      (rule, i, sorted) => sorted.findIndex((other) => sameHeader(other.header, rule.header)) === i,
+    );
 
 /**
  * Why Chrome uses `first` over `second` where both match, in the order `byPrecedence` decides: the more
@@ -377,7 +453,8 @@ export type Failure =
 
 /**
  * A failed save, placed. `refusal` is the worker's reason, or undefined when it didn't answer. Chrome
- * refusing a site, path or filter belongs at that field; anything else goes in the banner.
+ * refusing a site, path or filter belongs at that field, as does a header name refused; anything else goes
+ * in the banner.
  */
 export const failureOf = (draft: Draft, refusal: string | undefined): Failure => {
   if (refusal === undefined) {
@@ -387,6 +464,9 @@ export const failureOf = (draft: Draft, refusal: string | undefined): Failure =>
     return { field: draft.advanced ? 'filter' : 'path', message: refusal };
   if (refusal.startsWith("Chrome can't use")) {
     return { field: draft.advanced ? 'filter' : 'site', message: refusal };
+  }
+  if (draft.scheme === 'Raw' && refusal === headerProblem(draft.header.trim())) {
+    return { field: 'header', message: refusal };
   }
   return { banner: refusal, retry: false };
 };

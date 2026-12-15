@@ -44,8 +44,8 @@ test('a tie asks which rule wins; Save without an answer keeps the older rule wi
   await expect(question).toBeVisible();
   await expect(question.getByRole('radio', { checked: true })).toHaveCount(0);
   await panel.getByLabel('Try an address').fill(`http://${host}/echo`);
-  const status = panel.getByRole('status');
-  await expect(status).toContainText('This address would get the header from Old API instead');
+  const status = panel.getByRole('status').filter({ hasText: 'This address' });
+  await expect(status).toContainText('This address would get Authorization from Old API instead');
   await expect(status).toContainText(`${host}, the older rule`);
   await panel.getByRole('button', { name: 'Save rule' }).click();
   await expect(panel.getByRole('dialog')).toBeHidden();
@@ -57,7 +57,9 @@ test('a tie asks which rule wins; Save without an answer keeps the older rule wi
   await panel.getByRole('group', { name: 'Which rule wins' }).getByText('This rule').click();
   await expect(panel.getByRole('radio', { name: 'This rule' })).toBeChecked();
   await panel.getByLabel('Try an address').fill(`http://${host}/echo`);
-  await expect(panel.getByRole('status')).toHaveText('This address would get the header');
+  await expect(panel.getByRole('status').filter({ hasText: 'This address' })).toHaveText(
+    'This address would get Authorization from this rule',
+  );
   await panel.getByRole('button', { name: 'Save rule' }).click();
   await expect.poll(() => extension.header(`http://${host}`)).toBe('Bearer newest-token');
   await panel.close();
@@ -169,5 +171,71 @@ test('Edit turns a rule off, replaces its token and deletes it', async ({
   ).toBe(false);
   await extension.settle();
   expect(await extension.header(origin)).toBeNull();
+  await panel.close();
+});
+
+test('a Custom rule sends the header it names beside another rule, and the panel names it', async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  await extension.add({
+    ...rule('partner', host, 'partner-token'),
+    exact: true,
+    label: 'Partner API',
+  });
+  const panel = await extension.openPanel();
+  await addRule(panel, host, 'key-token-7c1e');
+  await panel.getByRole('group', { name: 'Kind of token' }).getByText('Custom').click();
+
+  const header = panel.getByLabel('Header', { exact: true });
+  await expect(header).toHaveValue('Authorization');
+  await panel.getByRole('button', { name: 'X-API-Key' }).click();
+  await expect(header).toHaveValue('X-API-Key');
+  await expect(header).toBeFocused();
+  await expect(panel.getByRole('button', { name: 'X-API-Key' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Authorization' })).toBeVisible();
+  await panel.getByLabel('Name').fill('Partner keys');
+
+  // Different headers don't compete: no tie question, and Try an address lists both.
+  await expect(panel.getByRole('group', { name: 'Which rule wins' })).toHaveCount(0);
+  await panel.getByLabel('Try an address').fill(`http://${host}/echo`);
+  const status = panel.getByRole('status').filter({ hasText: 'This address' });
+  await expect(status).toContainText('This address would get X-API-Key from this rule');
+  await expect(status).toContainText('Partner API sends Authorization to this address too.');
+
+  await panel.getByRole('button', { name: 'Save rule' }).click();
+  await expect(panel.getByRole('dialog')).toBeHidden();
+  await expect
+    .poll(async () => (await extension.headers(`http://${host}`, ['/echo']))[0])
+    .toMatchObject({ 'x-api-key': 'key-token-7c1e', authorization: 'Bearer partner-token' });
+  await expect(panel.getByText('X-API-Key, ends in 7c1e')).toBeVisible();
+  await panel.close();
+});
+
+test("a header name Auth HI! won't send is refused on Save, at the field, with the reason", async ({
+  extension,
+  echoPort,
+}) => {
+  const panel = await extension.openPanel();
+  await addRule(panel, `localhost:${echoPort}`, 'key-token');
+  await panel.getByRole('group', { name: 'Kind of token' }).getByText('Custom').click();
+  const header = panel.getByLabel('Header', { exact: true });
+  const save = panel.getByRole('button', { name: 'Save rule' });
+
+  for (const [name, reason] of [
+    ['', 'Enter a header name, like X-API-Key.'],
+    ['Cookie', "Setting Cookie would replace the site's cookies and sign you out."],
+    [
+      'Connection',
+      'Connection is about the connection, not the request: setting it can break every request to the site.',
+    ],
+  ]) {
+    await header.fill(name ?? '');
+    await save.click();
+    await expect(header).toBeFocused();
+    await expect(header).toHaveAccessibleDescription(reason ?? '');
+  }
+  await expect(panel.getByRole('dialog')).toBeVisible();
   await panel.close();
 });

@@ -6,13 +6,17 @@ import {
   coverageOf,
   type Draft,
   duplicateDraft,
+  EMPTY_HEADER,
   errorsOf,
   failureOf,
+  headerChips,
+  headerOf,
   LINE_BREAK,
   newDraft,
   openSheet,
   type SheetAction,
   type SheetState,
+  setAsideOf,
   sheetReducer,
   tieAnswerOf,
   tieOf,
@@ -131,10 +135,10 @@ describe('errorsOf', () => {
 });
 
 describe('coverageOf', () => {
-  const sentence = (d: Draft) => {
-    const c = coverageOf(d);
-    return `${c.before}[${c.strong}]${c.after}`;
-  };
+  const sentence = (d: Draft) =>
+    coverageOf(d)
+      .map((piece) => (piece.strong ? `[${piece.text}]` : piece.text))
+      .join('');
 
   it.each([
     [{}, 'api.example.com only]'],
@@ -147,7 +151,9 @@ describe('coverageOf', () => {
   });
 
   it('asks for a site before it can say anything, and speaks of a filter under Advanced', () => {
-    expect(coverageOf(draft({ site: ' ' })).strong).toBe('');
+    expect(sentence(draft({ site: ' ' }))).toBe(
+      'Enter a site to see which requests get the header.',
+    );
     expect(sentence(draft({ advanced: true }))).toContain('match this filter');
   });
 });
@@ -202,6 +208,8 @@ describe('tryAddress', () => {
     const narrower = stored('users', { label: 'Users API', path: '/v1', exact: true });
     expect(tryAddress(draft(), [narrower], at)).toEqual({
       kind: 'other',
+      header: 'Authorization',
+      also: [],
       name: 'Users API',
       pattern: 'api.example.com/v1',
       reason: 'more specific',
@@ -295,6 +303,8 @@ describe('whyFirst', () => {
     const unnamed = stored('u', { path: '/v1', exact: true });
     expect(tryAddress(draft(), [unnamed], at)).toEqual({
       kind: 'other',
+      header: 'Authorization',
+      also: [],
       name: 'api.example.com/v1',
       reason: 'more specific',
     });
@@ -346,11 +356,11 @@ describe('a token with a line break', () => {
   });
 });
 
-describe('a header name and page loads, which the sheet keeps but does not show yet', () => {
+describe('a header name and page loads, kept through the sheet', () => {
   const named = stored('k', {
     scheme: 'Raw',
     token: 'key-1',
-    header: 'X-Api-Key',
+    header: 'X-API-Key',
     pageLoads: true,
     needs: 2,
     pageChromeIds: [20, 21],
@@ -358,18 +368,18 @@ describe('a header name and page loads, which the sheet keeps but does not show 
 
   it('survive an edit of another field', () => {
     const input = toRuleInput({ ...toDraft(named), label: 'Renamed' }, 'k');
-    expect(input).toMatchObject({ label: 'Renamed', header: 'X-Api-Key', pageLoads: true });
+    expect(input).toMatchObject({ label: 'Renamed', header: 'X-API-Key', pageLoads: true });
     expect(input).not.toHaveProperty('pageChromeIds');
   });
 
   it('are kept by a duplicate', () => {
     expect(toRuleInput(duplicateDraft(named), 'copy')).toMatchObject({
-      header: 'X-Api-Key',
+      header: 'X-API-Key',
       pageLoads: true,
     });
   });
 
-  it('send no header name once the kind is no longer "As is"', () => {
+  it('send no header name once the kind is no longer Custom', () => {
     const input = toRuleInput({ ...toDraft(named), scheme: 'Bearer' }, 'k');
     expect(input).not.toHaveProperty('header');
     expect(input).toMatchObject({ pageLoads: true });
@@ -379,5 +389,147 @@ describe('a header name and page loads, which the sheet keeps but does not show 
     const input = toRuleInput(draft(), 'p');
     expect(input).not.toHaveProperty('header');
     expect(input).not.toHaveProperty('pageLoads');
+  });
+});
+
+describe('a Custom rule names its header', () => {
+  const custom = (header: string, extra: Partial<Draft> = {}) =>
+    draft({ scheme: 'Raw', header, ...extra });
+  const sentence = (d: Draft) =>
+    coverageOf(d)
+      .map((piece) => (piece.strong ? `[${piece.text}]` : piece.text))
+      .join('');
+
+  it('starts as Authorization, for a new rule, a saved one without a name, and a copy', () => {
+    expect(newDraft().header).toBe('Authorization');
+    expect(toDraft(stored('a', { scheme: 'Raw' })).header).toBe('Authorization');
+    expect(duplicateDraft(stored('a', { scheme: 'Raw' })).header).toBe('Authorization');
+    expect(toDraft(stored('a', { scheme: 'Raw', header: 'X-API-Key' })).header).toBe('X-API-Key');
+  });
+
+  it('offers Authorization and X-API-Key, leaving out the one the field holds, case ignored', () => {
+    expect(headerChips(custom('Authorization'))).toEqual(['X-API-Key']);
+    expect(headerChips(custom(' x-api-key '))).toEqual(['Authorization']);
+    expect(headerChips(custom(''))).toEqual(['Authorization', 'X-API-Key']);
+  });
+
+  it('is sent only when it names a header other than Authorization, as the worker keeps it', () => {
+    expect(toRuleInput(custom(' X-API-Key '), 'a')).toMatchObject({ header: 'X-API-Key' });
+    expect(toRuleInput(custom('authorization'), 'a')).not.toHaveProperty('header');
+    expect(toRuleInput(custom('X-API-Key', { scheme: 'Basic' }), 'a')).not.toHaveProperty('header');
+  });
+
+  it('is checked for Custom only: empty first, then as the worker checks it', () => {
+    expect(errorsOf(custom('  ')).header).toBe(EMPTY_HEADER);
+    expect(errorsOf(custom('Cookie')).header).toMatch(/sign you out/);
+    expect(errorsOf(custom('connection')).header).toMatch(/^connection is about the connection/);
+    expect(errorsOf(custom('X API')).header).toMatch(/can't have spaces/);
+    expect(errorsOf(custom('X-API-Key')).header).toBeUndefined();
+    expect(errorsOf(custom('', { scheme: 'Bearer' })).header).toBeUndefined();
+  });
+
+  it('comes before the token, so Save moves focus to it first', () => {
+    expect(Object.keys(errorsOf(custom('', { token: '' })))).toEqual(['header', 'token']);
+  });
+
+  it('is named in the sentence, in bold; "the header you name" while it is empty or refused', () => {
+    expect(sentence(custom('X-API-Key'))).toMatch(/^Sends \[X-API-Key\] on requests pages make to/);
+    expect(sentence(draft())).toMatch(/^Sends \[Authorization\] on/);
+    expect(sentence(custom(''))).toMatch(/^Sends the header you name on/);
+    expect(sentence(custom('Host'))).toMatch(/^Sends the header you name on/);
+    expect(sentence(custom('X-API-Key', { advanced: true, filter: '||a.com' }))).toMatch(
+      /^Sends \[X-API-Key\] on requests that match this filter/,
+    );
+    expect(headerOf(custom('Host'))).toBeUndefined();
+  });
+
+  it('is set aside, and said so, while Bearer or Basic is chosen', () => {
+    expect(setAsideOf(custom('X-API-Key', { scheme: 'Bearer' }))).toBe(
+      'Bearer always sends Authorization, not X-API-Key.',
+    );
+    expect(setAsideOf(custom('X-API-Key', { scheme: 'Basic' }))).toMatch(/^Basic always sends/);
+    expect(setAsideOf(custom('X-API-Key'))).toBeUndefined();
+    expect(setAsideOf(custom('authorization', { scheme: 'Bearer' }))).toBeUndefined();
+  });
+
+  it('comes back when Custom is chosen again; in Edit the token still clears on a change of kind', () => {
+    const rule = stored('k', { scheme: 'Raw', header: 'X-API-Key', token: 'key-1' });
+    const away = sheetReducer(openSheet(rule), { type: 'chooseKind', scheme: 'Bearer' });
+    const back = sheetReducer(away, { type: 'chooseKind', scheme: 'Raw' });
+    expect(back.draft.header).toBe('X-API-Key');
+    expect(away.draft.token).toBe('');
+    expect(back.draft.token).toBe('');
+  });
+
+  it("puts the worker's refusal of the name at the field", () => {
+    const refusal = errorsOf(custom('Content-Length')).header;
+    expect(failureOf(custom('Content-Length'), refusal)).toEqual({
+      field: 'header',
+      message: refusal,
+    });
+    expect(failureOf(draft(), refusal)).toMatchObject({ banner: refusal });
+  });
+});
+
+describe('Try an address, between rules that set different headers', () => {
+  const at = 'https://api.example.com/v1/me';
+  const partner = stored('partner', { label: 'Partner API', exact: true });
+  const keys = stored('keys', {
+    label: 'Partner keys',
+    exact: true,
+    scheme: 'Raw',
+    header: 'X-API-Key',
+  });
+
+  it('compares only rules that set the same header, case ignored, and lists the others', () => {
+    const mine = draft({ scheme: 'Raw', header: 'x-api-key' });
+    expect(tryAddress(mine, [partner], at, undefined, 10)).toEqual({
+      kind: 'yes',
+      header: 'x-api-key',
+      also: [{ name: 'Partner API', header: 'Authorization' }],
+    });
+    expect(tryAddress(mine, [keys], at, undefined, 10)).toMatchObject({
+      kind: 'other',
+      header: 'x-api-key',
+      name: 'Partner keys',
+      also: [],
+    });
+  });
+
+  it('compares with no rule while the name is empty or refused, which never means Authorization', () => {
+    for (const header of ['', 'Cookie']) {
+      const unnamed = draft({ scheme: 'Raw', header });
+      expect(tieOf(unnamed, [partner], undefined, 10)).toBeNull();
+      expect(tryAddress(unnamed, [partner], at, undefined, 10)).toEqual({
+        kind: 'yes',
+        header: undefined,
+        also: [{ name: 'Partner API', header: 'Authorization' }],
+      });
+    }
+  });
+
+  it('asks no tie question between different headers', () => {
+    expect(
+      tieOf(draft({ scheme: 'Raw', header: 'X-API-Key' }), [partner], undefined, 10),
+    ).toBeNull();
+  });
+
+  it('names the header in every result', () => {
+    expect(tryAddress(draft(), [], 'https://other.com/')).toEqual({
+      kind: 'no',
+      text: "This address wouldn't get Authorization",
+    });
+    expect(
+      tryAddress(draft({ scheme: 'Raw', header: '' }), [], 'https://other.com/'),
+    ).toMatchObject({
+      text: "This address wouldn't get the header you name",
+    });
+    expect(
+      tryAddress(draft({ scheme: 'Raw', header: 'Cookie' }), [], 'https://api.example.com/'),
+    ).toEqual({
+      kind: 'yes',
+      header: undefined,
+      also: [],
+    });
   });
 });
