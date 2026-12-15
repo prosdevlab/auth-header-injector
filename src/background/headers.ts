@@ -26,7 +26,7 @@ const HOP_BY_HOP = new Set(['connection', 'transfer-encoding', 'upgrade', 'te'])
 /** Why a rule can't set a header with this name, or undefined when it can. */
 export function headerProblem(name: string): string | undefined {
   if (!TOKEN.test(name)) {
-    return "A header name can't have spaces or characters like : or ( ). Use letters, digits and hyphens, like X-Api-Key.";
+    return "A header name can't have spaces or characters like : or ( ). Use letters, digits and hyphens, like X-API-Key.";
   }
   const lower = name.toLowerCase();
   if (HOP_BY_HOP.has(lower)) {

@@ -80,7 +80,7 @@ export function RuleRow({
               {covers}
             </span>
           )}
-          <span className="text-xs text-on-surface-variant">{kindText(rule)}</span>
+          <span className="break-words text-xs text-on-surface-variant">{kindText(rule)}</span>
           {refused ? (
             <span className="flex items-center gap-1 text-xs text-error">
               <Icon name="error" size={16} />

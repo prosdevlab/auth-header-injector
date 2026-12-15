@@ -18,10 +18,12 @@ import {
   errorsOf,
   type Failure,
   type Field,
+  headerChips,
   nameOf,
   openSheet,
   SaveFailed,
   type Scope,
+  setAsideOf,
   sheetReducer,
   tieAnswerOf,
   tieOf,
@@ -52,13 +54,13 @@ interface RuleSheetProps {
 const KINDS: { value: AuthScheme; label: string }[] = [
   { value: 'Bearer', label: 'Bearer' },
   { value: 'Basic', label: 'Basic' },
-  { value: 'Raw', label: 'As is' },
+  { value: 'Raw', label: 'Custom' },
 ];
 
 const KIND_HINTS: Record<AuthScheme, string | undefined> = {
   Bearer: 'Bearer is the usual one for API tokens.',
   Basic: undefined,
-  Raw: 'Sent exactly as typed, such as Token abc123.',
+  Raw: 'Sent exactly as you paste it, in the header you name.',
 };
 
 /**
@@ -94,6 +96,14 @@ export function RuleSheet({
   const tie = tieOf(draft, rules, rule);
   const coverage = coverageOf(draft);
   const result = tryAddress(draft, rules, address, rule);
+  const setAside = setAsideOf(draft);
+  const chips = headerChips(draft);
+
+  const chooseHeader = (header: string) => {
+    change({ header });
+    // The chip may go with the change: focus stays in the field, to go on typing.
+    document.getElementById('sheet-header')?.focus();
+  };
   const refusalOf = (error: unknown) => (error instanceof SaveFailed ? error.refusal : undefined);
 
   const replace = () => {
@@ -290,10 +300,10 @@ export function RuleSheet({
         )}
 
         <div className="flex flex-col gap-2.5 rounded-lg bg-surface-container p-3">
-          <span className="leading-normal">
-            {coverage.before}
-            {coverage.strong ? <strong>{coverage.strong}</strong> : null}
-            {coverage.after}
+          <span className="break-words leading-normal">
+            {coverage.map((piece) =>
+              piece.strong ? <strong key={piece.text}>{piece.text}</strong> : piece.text,
+            )}
           </span>
           <TextField
             id="sheet-try"
@@ -341,7 +351,46 @@ export function RuleSheet({
               {KIND_HINTS[draft.scheme]}
             </span>
           ) : null}
+          {saved ? (
+            <span className="text-xs leading-[1.4] text-on-surface-variant">
+              Changing the kind needs a new token.
+            </span>
+          ) : null}
+          {/* Always present, so a screen reader announces where a header name went. */}
+          <div role="status" className="break-words text-xs leading-[1.4] text-on-surface-variant">
+            {setAside}
+          </div>
         </div>
+
+        {draft.scheme === 'Raw' ? (
+          <TextField
+            id="sheet-header"
+            label="Header"
+            mono
+            autoComplete="off"
+            spellCheck={false}
+            value={draft.header}
+            onChange={(e) => change({ header: e.target.value })}
+            error={errorAt('header')}
+            hint="Most APIs use Authorization. Bearer and Basic always do."
+            below={
+              chips.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {chips.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => chooseHeader(chip)}
+                      className="state-layer inline-flex h-8 items-center self-start rounded-md border border-outline px-3 font-mono text-xs font-medium"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              ) : null
+            }
+          />
+        ) : null}
 
         {draft.scheme === 'Basic' ? (
           <>
@@ -555,28 +604,60 @@ function TryLine({ result }: { result: NonNullable<ReturnType<typeof tryAddress>
   if (result.kind === 'other') {
     // Two lines: the rule whose header the address gets, then its pattern and why, as supporting text.
     return (
-      <span className="flex items-start gap-1.5">
-        <Icon name="info" size={18} className="mt-px text-on-surface-variant" />
-        <span className="flex flex-col gap-0.5">
-          <span>
-            This address would get the header from <strong>{result.name}</strong> instead
-          </span>
-          <span className="text-xs text-on-surface-variant">
-            {result.pattern ? (
-              <>
-                <span className="font-mono">{result.pattern}</span>,{' '}
-              </>
-            ) : null}
-            {result.reason}
+      <span className="flex flex-col gap-1.5">
+        <span className="flex items-start gap-1.5">
+          <Icon name="info" size={18} className="mt-px text-on-surface-variant" />
+          <span className="flex min-w-0 flex-col gap-0.5 break-words">
+            <span>
+              This address would get <HeaderName header={result.header} /> from{' '}
+              <strong>{result.name}</strong> instead
+            </span>
+            <span className="text-xs text-on-surface-variant">
+              {result.pattern ? (
+                <>
+                  <span className="font-mono">{result.pattern}</span>,{' '}
+                </>
+              ) : null}
+              {result.reason}
+            </span>
           </span>
         </span>
+        <AlsoLines also={result.also} />
+      </span>
+    );
+  }
+  if (result.kind === 'yes') {
+    return (
+      <span className="flex flex-col gap-1.5">
+        <span className={cn('flex items-start gap-1.5', look?.className)}>
+          <Icon name="check" size={18} className="mt-px" />
+          <span className="min-w-0 break-words">
+            This address would get <HeaderName header={result.header} /> from this rule
+          </span>
+        </span>
+        <AlsoLines also={result.also} />
       </span>
     );
   }
   return (
-    <span className={cn('flex items-center gap-1.5', look?.className)}>
-      <Icon name={look?.icon ?? 'close'} size={18} />
-      {result.text}
+    <span className={cn('flex items-start gap-1.5', look?.className)}>
+      <Icon name={look?.icon ?? 'close'} size={18} className="mt-px" />
+      <span className="min-w-0 break-words">{result.text}</span>
     </span>
   );
+}
+
+/** A header's name in code type, or "the header you name" while there is none to show. */
+function HeaderName({ header }: { header: string | undefined }) {
+  return header ? <span className="font-mono">{header}</span> : <>the header you name</>;
+}
+
+/** Other headers the address gets from other rules: sent as well, so no rule replaces another. */
+function AlsoLines({ also }: { also: { name: string; header: string }[] }) {
+  return also.map(({ name, header }) => (
+    <span key={header} className="break-words text-xs leading-[1.4] text-on-surface-variant">
+      {name} sends {header} to this address too. Both are sent: they're different headers, so
+      neither replaces the other.
+    </span>
+  ));
 }

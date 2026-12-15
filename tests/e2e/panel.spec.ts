@@ -13,9 +13,15 @@ test('at 320px the panel has no horizontal scroll', async ({ extension }) => {
       label: 'A rule with a rather long name for a narrow panel',
     },
     rule('short', 'api.github.com', 'ghp_abcdefghijklmnop9f2c'),
+    {
+      ...rule('org', 'org.partner.dev', 'org-key-0a77'),
+      scheme: 'Raw',
+      header: 'X-Partner-Organization-Subscription-Key-For-Narrow-Panels',
+    },
   );
   const panel = await extension.openPanel(320);
-  await expect(panel.getByRole('heading', { name: 'All rules: 2' })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: 'All rules: 3' })).toBeVisible();
+  await expect(panel.getByText(/^X-Partner-Organization-.*, ends in 0a77$/)).toBeVisible();
 
   const overflow = await panel.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -89,7 +95,7 @@ test("a later release's rule has no switch, offers only Copy token and Delete, a
     createdAt: 1,
     updatedAt: 1,
     needs: READER + 1,
-    header: 'X-Api-Key',
+    header: 'X-API-Key',
   };
   await extension.write('local', { rules_v2: [...stored, later] });
   await extension.restart();

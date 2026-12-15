@@ -7,7 +7,7 @@ describe('tokenSummary', () => {
   it.each([
     ['Bearer', 'Bearer, ends in 9f2c'],
     ['Basic', 'Basic, ends in 9f2c'],
-    ['Raw', 'As is, ends in 9f2c'],
+    ['Raw', 'Custom, ends in 9f2c'],
     [undefined, 'Bearer, ends in 9f2c'],
   ] as const)('names a %s token by its last 4 characters', (scheme, text) => {
     expect(tokenSummary(scheme, token)).toBe(text);
@@ -17,6 +17,11 @@ describe('tokenSummary', () => {
     const text = tokenSummary('Bearer', token);
     expect(text).not.toContain(token.slice(0, -4));
     for (let i = 0; i + 5 <= token.length; i++) expect(text).not.toContain(token.slice(i, i + 5));
+  });
+
+  it('names the header a Custom rule sets in place of its kind', () => {
+    expect(tokenSummary('Raw', token, 'X-API-Key')).toBe('X-API-Key, ends in 9f2c');
+    expect(tokenSummary('Raw', 'short', 'X-API-Key')).toBe('X-API-Key, short token');
   });
 
   it('shows none of a short token', () => {
