@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Rule } from '@/shared/types';
 import {
   afterTabChange,
+  headerAdded,
   lastAt,
   matchNotes,
   type PageCheck,
@@ -150,6 +151,15 @@ describe('matchNotes', () => {
       ['old', 'The older rule wins where both match.'],
       ['keys', "For the site's other addresses."],
     ]);
+  });
+});
+
+describe('headerAdded', () => {
+  it('names the header a rule sets, unless the rule changed since the match', () => {
+    const keys = rule('keys', { scheme: 'Raw', header: 'X-API-Key', updatedAt: 5 });
+    expect(headerAdded(keys, 10)).toBe('X-API-Key');
+    expect(headerAdded(rule('plain', { updatedAt: 5 }), 10)).toBe('Authorization');
+    expect(headerAdded(keys, 4)).toBe('the header');
   });
 });
 

@@ -3,7 +3,7 @@
  * `pageView` says which state to show, `matchNotes` explains two rules on one page, `lastAt` writes a time.
  */
 
-import { sameHeader } from '@/background/headers';
+import { AUTHORIZATION, sameHeader } from '@/background/headers';
 import type { MatchedResult } from '@/background/matched';
 import { byPrecedence, patternOf } from '@/background/rules';
 import type { Rule } from '@/shared/types';
@@ -135,6 +135,13 @@ const firstNote = (first: Rule, second: Rule): string => {
       return 'The older rule wins where both match.';
   }
 };
+
+/**
+ * The header an entry says it added. Chrome's record names the rule, not the header: a rule changed since
+ * the match may have sent another, so it says "the header" then.
+ */
+export const headerAdded = (rule: Rule, at: number): string =>
+  rule.updatedAt > at ? 'the header' : (rule.header ?? AUTHORIZATION);
 
 /** A time as the person's own clock writes it: "12:04", or "12:04 PM". */
 export const lastAt = (at: number, locale?: string): string =>
