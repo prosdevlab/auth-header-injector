@@ -12,6 +12,7 @@ import type { AuthScheme, Rule } from '@/shared/types';
 import { FILTERS_URL } from '../links';
 import { lastFour } from '../utils/ruleText';
 import {
+  answerTo,
   breakIn,
   coverageOf,
   type Draft,
@@ -327,8 +328,8 @@ export function RuleSheet({
             <RadioGroup<'this' | 'other'>
               label="Which rule wins"
               name="sheet-winner"
-              value={draft.winner}
-              onChange={(winner) => change({ winner })}
+              value={answerTo(draft, tie)}
+              onChange={(side) => change({ winner: { side, over: tie.other.id } })}
               options={[
                 { value: 'this', label: 'This rule' },
                 { value: 'other', label: nameOf(tie.other) },

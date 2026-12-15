@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
-import { AUTHORIZATION } from '@/background/headers';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { nameOf } from '../utils/sheet';
-import { lastAt, type PageView } from '../utils/thisPage';
+import { headerAdded, lastAt, type PageView } from '../utils/thisPage';
 
 interface ThisPageProps {
   view: PageView;
@@ -104,7 +103,7 @@ function Body({ view, onAddRule }: { view: PageView; onAddRule: () => void }) {
               <span className="flex min-w-0 flex-col gap-0.5 break-words">
                 <span className="font-semibold">{nameOf(rule)}</span>
                 <span className="text-xs text-on-surface-variant">
-                  Added {rule.header ?? AUTHORIZATION} on this tab, last at {lastAt(at)}
+                  Added {headerAdded(rule, at)} on this tab, last at {lastAt(at)}
                 </span>
                 {note ? <span className="text-xs text-on-surface-variant">{note}</span> : null}
               </span>

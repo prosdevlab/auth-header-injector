@@ -6,10 +6,12 @@
 import type { RuleInput, TieAnswer } from '@/background/changes';
 import { AUTHORIZATION, headerProblem, sameHeader } from '@/background/headers';
 import {
+  badValue,
   byPrecedence,
   conditionOf,
   findTies,
   patternOf,
+  readable,
   specificityOf,
   urlFilterOf,
 } from '@/background/rules';
@@ -37,8 +39,11 @@ export interface Draft {
   header: string;
   /** Also when a page opens. Kept, not yet shown. */
   pageLoads: boolean;
-  /** The answer to a tie: this rule wins, the other rule wins, or none yet. */
-  winner: 'this' | 'other' | null;
+  /**
+   * The answer to a tie: this rule wins or the other does, given against the rule `over`; none yet. It
+   * holds only while that rule is the one tied with (`answerTo`).
+   */
+  winner: { side: 'this' | 'other'; over: string } | null;
 }
 
 /** A copy of a rule for another site: its kind of token and secret, with the site left to name. */
@@ -306,14 +311,22 @@ export const tieOf = (
   return other ? { other } : null;
 };
 
+/**
+ * The draft's answer to `tie`: only one given against the rule it ties with now, so an edit that makes it
+ * tie with another rule asks again.
+ */
+export const answerTo = (draft: Draft, tie: DraftTie | null): 'this' | 'other' | null =>
+  tie && draft.winner?.over === tie.other.id ? draft.winner.side : null;
+
 /** The tie answer to send with the save, if the person gave one. */
 export const tieAnswerOf = (
   draft: Draft,
   tie: DraftTie | null,
   id: string,
 ): TieAnswer | undefined => {
-  if (!tie || draft.winner === null) return undefined;
-  return draft.winner === 'this'
+  const side = answerTo(draft, tie);
+  if (!tie || side === null) return undefined;
+  return side === 'this'
     ? { winner: id, loser: tie.other.id }
     : { winner: tie.other.id, loser: id };
 };
@@ -370,17 +383,19 @@ export const tryAddress = (
   const mine = asRule(draft, saved, now);
   const header = headerOf(draft);
   if (!covers(conditionOf(mine), typed)) {
-    return { kind: 'no', text: `This address wouldn't get ${header ?? 'the header you name'}` };
+    return {
+      kind: 'no',
+      text: `This address wouldn't get ${header ?? 'the header you name'} from this rule`,
+    };
   }
   if (!draft.enabled)
     return { kind: 'no', text: 'This rule is off, so no address gets its header' };
   const tie = tieOf(draft, rules, saved, now);
-  const covering = answer(
-    rules.filter((rule) => rule.id !== mine.id),
-    mine,
-    tie,
-    draft.winner,
-  ).filter((rule) => rule.enabled && covers(conditionOf(rule), typed));
+  // Only the rules Chrome is given: not one from a newer version, nor one whose token it would refuse.
+  const applied = rules.filter((rule) => rule.id !== mine.id && readable(rule) && !badValue(rule));
+  const covering = answer(applied, mine, tie, answerTo(draft, tie)).filter(
+    (rule) => rule.enabled && covers(conditionOf(rule), typed),
+  );
   // With no usable name yet, the draft competes with no rule; every other header is still sent.
   const [same, others] = partition(
     covering,
@@ -431,7 +446,7 @@ const answer = (
   others: Rule[],
   mine: Rule,
   tie: DraftTie | null,
-  winner: Draft['winner'],
+  winner: 'this' | 'other' | null,
 ): Rule[] => {
   if (!tie || winner === null) return [...others, mine];
   const [up, down] = winner === 'this' ? [mine, tie.other] : [tie.other, mine];

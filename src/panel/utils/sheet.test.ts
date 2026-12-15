@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { conditionOf, urlFilterOf } from '@/background/rules';
-import type { Rule } from '@/shared/types';
+import { READER, type Rule } from '@/shared/types';
 import {
   breakIn,
   coverageOf,
@@ -174,11 +174,11 @@ describe('tieOf and tieAnswerOf', () => {
   it('sends an answer only when one is chosen', () => {
     const tie = { other: partner };
     expect(tieAnswerOf(draft(), tie, 'me')).toBeUndefined();
-    expect(tieAnswerOf(draft({ winner: 'this' }), tie, 'me')).toEqual({
+    expect(tieAnswerOf(draft({ winner: { side: 'this', over: 'partner' } }), tie, 'me')).toEqual({
       winner: 'me',
       loser: 'partner',
     });
-    expect(tieAnswerOf(draft({ winner: 'other' }), tie, 'me')).toEqual({
+    expect(tieAnswerOf(draft({ winner: { side: 'other', over: 'partner' } }), tie, 'me')).toEqual({
       winner: 'partner',
       loser: 'me',
     });
@@ -220,7 +220,8 @@ describe('tryAddress', () => {
   it('follows the tie answer: today the older rule wins, and choosing this rule makes it win', () => {
     const partner = stored('partner', { label: 'Partner API', exact: true });
     expect(tryAddress(draft(), [partner], at, undefined, 10)?.kind).toBe('other');
-    expect(tryAddress(draft({ winner: 'this' }), [partner], at, undefined, 10)?.kind).toBe('yes');
+    const chosen = draft({ winner: { side: 'this', over: 'partner' } });
+    expect(tryAddress(chosen, [partner], at, undefined, 10)?.kind).toBe('yes');
   });
 });
 
@@ -508,6 +509,30 @@ describe('Try an address, between rules that set different headers', () => {
     }
   });
 
+  it('leaves out rules Chrome is never given: from a newer version, or with a token it refuses', () => {
+    const newer = { ...keys, needs: READER + 1 };
+    const broken = { ...keys, id: 'broken', token: 'a\nb' };
+    for (const other of [newer, broken]) {
+      expect(tryAddress(draft(), [other], at, undefined, 10)).toMatchObject({
+        kind: 'yes',
+        also: [],
+      });
+      const mine = draft({ scheme: 'Raw', header: 'X-API-Key' });
+      expect(tryAddress(mine, [other], at, undefined, 10)?.kind).toBe('yes');
+    }
+  });
+
+  it('keeps a tie answer only for the rule it was given against', () => {
+    const answered = draft({ winner: { side: 'this', over: 'partner' } });
+    const other = stored('other', { label: 'Other API', exact: true });
+    expect(tieAnswerOf(answered, { other: partner }, 'me')).toEqual({
+      winner: 'me',
+      loser: 'partner',
+    });
+    expect(tieAnswerOf(answered, { other }, 'me')).toBeUndefined();
+    expect(tryAddress(answered, [other], at, undefined, 10)?.kind).toBe('other');
+  });
+
   it('asks no tie question between different headers', () => {
     expect(
       tieOf(draft({ scheme: 'Raw', header: 'X-API-Key' }), [partner], undefined, 10),
@@ -517,12 +542,12 @@ describe('Try an address, between rules that set different headers', () => {
   it('names the header in every result', () => {
     expect(tryAddress(draft(), [], 'https://other.com/')).toEqual({
       kind: 'no',
-      text: "This address wouldn't get Authorization",
+      text: "This address wouldn't get Authorization from this rule",
     });
     expect(
       tryAddress(draft({ scheme: 'Raw', header: '' }), [], 'https://other.com/'),
     ).toMatchObject({
-      text: "This address wouldn't get the header you name",
+      text: "This address wouldn't get the header you name from this rule",
     });
     expect(
       tryAddress(draft({ scheme: 'Raw', header: 'Cookie' }), [], 'https://api.example.com/'),
