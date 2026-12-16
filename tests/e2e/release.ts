@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 const RELEASES: Record<string, string> = {
   '0.1.3': '69d1442e0af93fb9435d59d7f73a98d8d946def67a63a0f464ae97df81dd55fa',
   '2.0.0': 'c0bc06eb0a039ce0818838038c115186a37fab0d1a048ad02e69b07538566bc7',
+  '2.0.1': '1ca46ca4a1ad69c927e9f94757d59b3bb44b6cb0e177ec2d8de21eb1cfa026a3',
 };
 
 /** The unpacked folder of a released version, downloaded on first use. */
