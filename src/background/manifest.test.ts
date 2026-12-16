@@ -9,6 +9,7 @@ const manifest = JSON.parse(readFileSync(join(ROOT, 'src/manifest.json'), 'utf8'
   permissions: string[];
   host_permissions: string[];
   minimum_chrome_version?: string;
+  description: string;
 };
 
 // A new permission needs Chrome Web Store review and can disable the extension for current users until
@@ -22,6 +23,21 @@ it('asks for exactly these permissions', () => {
     'tabs',
   ]);
   expect(manifest.host_permissions).toEqual(['<all_urls>']);
+});
+
+// Chrome refuses a description over 132 characters, and the store shows it as the summary, so it names
+// what people search for.
+it('describes the extension in 132 characters or fewer, with what people search for', () => {
+  expect(manifest.description.length).toBeLessThanOrEqual(132);
+  for (const words of ['request headers', 'Authorization header', 'Bearer token', 'API key'])
+    expect(manifest.description).toContain(words);
+});
+
+it('says the same in package.json', () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+    description: string;
+  };
+  expect(pkg.description).toBe(manifest.description);
 });
 
 // 158: close to current Chrome, while few people use an older one, so the extension can use what Chrome

@@ -1,7 +1,8 @@
 # Auth HI!
 
-A Chrome extension that adds an `Authorization` header to the requests you choose, by site. Name a site, paste a
-token, and the requests pages make to that site carry it. Nothing else does.
+A Chrome extension that adds a header to the requests you choose, by site: `Authorization`, an API key, or any
+header you name. Name a site, paste a token, and the requests pages make to that site carry it, and, if you choose,
+the site's pages when they open. Nothing else does.
 
 For developers who test APIs and staging sites with different tokens, without pasting a token into every tool.
 
