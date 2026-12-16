@@ -415,7 +415,7 @@ test('1: the rule sheet, light', async ({ session, browser }) => {
     browser,
     {
       headline: 'Name a site, paste a token',
-      line: 'Authorization, an API key or any header you name, to the site you choose, and when its pages open if you want.',
+      line: 'Authorization, or a header you name such as X-API-Key, to the site you choose, and when its pages open if you want.',
       proof: {
         title: 'This rule covers',
         rows: addresses.map((address) => [
