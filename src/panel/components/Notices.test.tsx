@@ -20,6 +20,15 @@ describe('FirstRun', () => {
   it('says nothing about sync once the earlier version’s rules are copied', () => {
     expect(firstRun(false)).not.toContain('Chrome sync');
   });
+
+  // A rule can name its header and can add it when a page opens, so the first run promises neither away.
+  it('names no single header, and says a rule can also add it when a page opens', () => {
+    const html = firstRun(false);
+    expect(html).toContain('sends a token only in its header');
+    expect(html).toContain('A rule can also add it when a page opens.');
+    expect(html).not.toContain('Authorization');
+    expect(html).not.toContain('not when you open a page');
+  });
 });
 
 const rule = (id: string, label: string): Rule => ({

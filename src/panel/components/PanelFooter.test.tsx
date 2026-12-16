@@ -7,7 +7,9 @@ describe('PanelFooter', () => {
   const html = renderToStaticMarkup(<PanelFooter />);
 
   it('says when headers go and where tokens stay', () => {
-    expect(html).toContain('Headers go on requests a page makes, not when you open a page.');
+    expect(html).toContain(
+      'Headers go on requests a page makes, and when a page opens only if its rule says so.',
+    );
     expect(html).toContain('Tokens stay on this computer.');
   });
 

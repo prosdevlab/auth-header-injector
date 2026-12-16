@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, rule, test } from './fixtures';
+import { clearReceived, expect, requestsReceived, rule, test } from './fixtures';
 
 // The rule sheet: what someone types there reaches Chrome as they meant it. Chrome sends *.localhost to
 // this computer, so "this site only" can be checked against a subdomain.
@@ -210,6 +210,75 @@ test('a Custom rule sends the header it names beside another rule, and the panel
     .poll(async () => (await extension.headers(`http://${host}`, ['/echo']))[0])
     .toMatchObject({ 'x-api-key': 'key-token-7c1e', authorization: 'Bearer partner-token' });
   await expect(panel.getByText('X-API-Key, ends in 7c1e')).toBeVisible();
+  await panel.close();
+});
+
+test('page loads, turned on in the sheet, send the header when a page opens, and the row says so', async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  const site = `http://${host}`;
+  const other = `http://127.0.0.1:${echoPort}`;
+  const authOn = (path: string) =>
+    requestsReceived()
+      .filter((r) => r.path === path)
+      .map((r) => r.authorization);
+  const panel = await extension.openPanel();
+  await addRule(panel, host, 'page-token');
+
+  const pageLoads = panel.getByRole('checkbox', { name: 'Also when a page of it opens' });
+  // A person clicks the label: the drawn box covers the hidden input, as with the radios.
+  const togglePageLoads = () =>
+    panel.getByRole('dialog').getByText('Also when a page of it opens', { exact: true }).click();
+  await expect(pageLoads).not.toBeChecked();
+  await expect(panel.getByText('Not when you open the page itself.')).toBeVisible();
+  await togglePageLoads();
+  await expect(
+    panel.getByText('and when a page of it opens, from anywhere', { exact: false }),
+  ).toBeVisible();
+  await expect(panel.getByText('Not when you open the page itself.')).toHaveCount(0);
+
+  // Advanced shows it too, still on: Chrome applies page loads to a filter as to a site.
+  await panel.getByRole('button', { name: 'Advanced: write the address filter yourself' }).click();
+  await expect(pageLoads).toBeChecked();
+  await expect(panel.getByText('and when a page it matches opens', { exact: false })).toBeVisible();
+  await panel.getByRole('button', { name: 'Advanced: write the address filter yourself' }).click();
+
+  await panel.getByRole('button', { name: 'Save rule' }).click();
+  await expect(panel.getByRole('dialog')).toBeHidden();
+  await expect(panel.getByText('Also when a page of it opens')).toBeVisible();
+  await expect.poll(() => extension.header(site)).toBe('Bearer page-token');
+
+  // By typed address, and by a link from another site.
+  clearReceived();
+  const page = await extension.page(`${site}/page/typed`);
+  expect(authOn('/page/typed')).toEqual(['Bearer page-token']);
+  await page.goto(`${other}/link?href=${site}/page/linked`);
+  await page.click('#go');
+  await page.waitForURL('**/page/linked');
+  expect(authOn('/page/linked')).toEqual(['Bearer page-token']);
+
+  // A copy starts without page loads, like every new rule.
+  await panel.getByRole('button', { name: `More actions for ${host}` }).click();
+  await panel.getByRole('button', { name: 'Duplicate for another site' }).click();
+  await expect(pageLoads).not.toBeChecked();
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  await expect(panel.getByRole('dialog')).toBeHidden();
+
+  // Turned off, the page itself gets nothing, while requests still do.
+  await panel.getByRole('button', { name: `More actions for ${host}` }).click();
+  await panel.getByRole('button', { name: 'Edit' }).click();
+  await expect(pageLoads).toBeChecked();
+  await togglePageLoads();
+  await panel.getByRole('button', { name: 'Save' }).first().click();
+  await expect(panel.getByRole('dialog')).toBeHidden();
+  await expect(panel.getByText('Also when a page of it opens')).toHaveCount(0);
+  await extension.settle();
+  clearReceived();
+  await page.goto(`${site}/page/off`);
+  expect(authOn('/page/off')).toEqual([null]);
+  expect(await extension.header(site)).toBe('Bearer page-token');
   await panel.close();
 });
 

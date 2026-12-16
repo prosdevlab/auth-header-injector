@@ -34,6 +34,11 @@ describe('RuleRow', () => {
     expect(html(rule)).toContain('Bearer, ends in 9f2c');
   });
 
+  it('says when a rule also adds its header as a page opens, and only then', () => {
+    expect(html({ ...rule, pageLoads: true })).toContain('Also when a page of it opens');
+    expect(html(rule)).not.toContain('when a page');
+  });
+
   it('never shows any more of the token', () => {
     const out = html(rule);
     for (let i = 0; i + 5 <= token.length; i++) expect(out).not.toContain(token.slice(i, i + 5));

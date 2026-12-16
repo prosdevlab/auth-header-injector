@@ -216,8 +216,8 @@ export function FirstRun({ syncing, onAddRule }: { syncing: boolean; onAddRule: 
           Add your token to the requests you choose
         </h2>
         <p className="leading-normal text-on-surface-variant">
-          For an API or a test site that wants an Authorization header, without pasting the token
-          into every tool.
+          For an API or a test site that wants a token in a header, without pasting it into every
+          tool.
         </p>
       </div>
       <ol className="flex flex-col gap-3">
@@ -235,11 +235,11 @@ export function FirstRun({ syncing, onAddRule }: { syncing: boolean; onAddRule: 
       <Card icon="info">
         <strong>Before you start</strong>
         <span className="text-on-surface-variant">
-          Your tokens stay on this computer. Auth HI! sends a token only as the header, to the sites
+          Your tokens stay on this computer. Auth HI! sends a token only in its header, to the sites
           you name.
         </span>
         <span className="text-on-surface-variant">
-          It adds the header to requests a page makes, not when you open a page.
+          It adds the header to requests a page makes. A rule can also add it when a page opens.
         </span>
       </Card>
       <div className="mt-auto flex flex-col gap-3">
