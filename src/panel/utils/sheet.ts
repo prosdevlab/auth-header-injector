@@ -355,9 +355,15 @@ export interface AlsoSent {
 }
 
 /** What "Try an address" says. */
+/**
+ * When the page itself opens and gets the header from another rule than its requests do: only rules with
+ * page loads apply then. `mine` is the draft.
+ */
+export type PageOpen = { mine: true } | { mine: false; name: string };
+
 export type TryResult =
   /** `header` is undefined while a Custom rule's name is empty or refused. */
-  | { kind: 'yes'; header: string | undefined; also: AlsoSent[] }
+  | { kind: 'yes'; header: string | undefined; also: AlsoSent[]; pageOpen?: PageOpen }
   | { kind: 'no'; text: string }
   | {
       kind: 'other';
@@ -369,6 +375,7 @@ export type TryResult =
       /** Why Chrome uses that rule here. */
       reason: string;
       also: AlsoSent[];
+      pageOpen?: PageOpen;
     }
   | { kind: 'fix'; text: string };
 
@@ -417,8 +424,20 @@ export const tryAddress = (
     name: nameOf(rule),
     header: rule.header ?? AUTHORIZATION,
   }));
-  const winner = same.sort(byPrecedence)[0];
-  if (!winner || winner.id === mine.id) return { kind: 'yes', header, also };
+  const ranked = same.sort(byPrecedence);
+  const winner = ranked[0];
+  // A page opening is matched by the rules with page loads only, at the same priorities.
+  const opener = ranked.find((rule) => rule.pageLoads === true);
+  const pageOpen =
+    opener && opener.id !== winner?.id
+      ? {
+          pageOpen:
+            opener.id === mine.id
+              ? ({ mine: true } as const)
+              : ({ mine: false, name: nameOf(opener) } as const),
+        }
+      : {};
+  if (!winner || winner.id === mine.id) return { kind: 'yes', header, also, ...pageOpen };
   return {
     kind: 'other',
     header,
@@ -426,6 +445,7 @@ export const tryAddress = (
     ...(winner.label ? { pattern: patternOf(winner) } : {}),
     reason: whyFirst(winner, mine),
     also,
+    ...pageOpen,
   };
 };
 

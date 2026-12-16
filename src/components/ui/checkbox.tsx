@@ -20,6 +20,7 @@ interface CheckboxProps {
 
 /** A Material 3 checkbox: an 18px box with 4px corners (the house minimum), filled in primary with a tick when checked. */
 export function Checkbox({ id, label, description, checked, onChange }: CheckboxProps) {
+  // The label names the box and the description describes it, so a screen reader says each once.
   const describedBy = description ? `${id}-description` : undefined;
   return (
     <label htmlFor={id} className="relative flex min-h-10 cursor-pointer items-center gap-3">
@@ -28,6 +29,7 @@ export function Checkbox({ id, label, description, checked, onChange }: Checkbox
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
+        aria-labelledby={`${id}-label`}
         aria-describedby={describedBy}
         className="peer sr-only"
       />
@@ -45,7 +47,7 @@ export function Checkbox({ id, label, description, checked, onChange }: Checkbox
         <Icon name="check" size={16} />
       </span>
       <span className="flex flex-col gap-0.5">
-        <span>{label}</span>
+        <span id={`${id}-label`}>{label}</span>
         {description ? (
           <span id={describedBy} className="text-xs text-on-surface-variant">
             {description}

@@ -227,10 +227,17 @@ test('page loads, turned on in the sheet, send the header when a page opens, and
   const panel = await extension.openPanel();
   await addRule(panel, host, 'page-token');
 
-  const pageLoads = panel.getByRole('checkbox', { name: 'Also when a page of it opens' });
+  // Named by its label alone: the hint is its description, read once.
+  const pageLoads = panel.getByRole('checkbox', {
+    name: 'Also when a page of it opens',
+    exact: true,
+  });
   // A person clicks the label: the drawn box covers the hidden input, as with the radios.
   const togglePageLoads = () =>
     panel.getByRole('dialog').getByText('Also when a page of it opens', { exact: true }).click();
+  await expect(pageLoads).toHaveAccessibleDescription(
+    'For sites that ask for the header before showing anything, like a protected preview.',
+  );
   await expect(pageLoads).not.toBeChecked();
   await expect(panel.getByText('Not when you open the page itself.')).toBeVisible();
   await togglePageLoads();
