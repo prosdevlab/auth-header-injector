@@ -150,6 +150,26 @@ describe('coverageOf', () => {
     expect(sentence(draft(typed))).toContain(part);
   });
 
+  it('says what page loads add, and their two limits, only when they are on', () => {
+    expect(sentence(draft({ pageLoads: true }))).toBe(
+      'Sends [Authorization] on requests pages make to [api.example.com only], any path, and when a page ' +
+        'of it opens, from anywhere: a link, a redirect or a typed address. Never for a form posted to ' +
+        'it, and not when another site frames it.',
+    );
+    expect(sentence(draft())).not.toContain('a page of it opens');
+  });
+
+  it('says the same of a filter under Advanced', () => {
+    const on = sentence(draft({ advanced: true, filter: '||api.example.com^', pageLoads: true }));
+    expect(on).toBe(
+      'Sends [Authorization] on requests that match this filter, once Chrome accepts it, and when a ' +
+        'page it matches opens. Never for a form posted to it, and not when another site frames it.',
+    );
+    expect(sentence(draft({ advanced: true }))).toContain(
+      'once Chrome accepts it. Not when you open the page itself.',
+    );
+  });
+
   it('asks for a site before it can say anything, and speaks of a filter under Advanced', () => {
     expect(sentence(draft({ site: ' ' }))).toBe(
       'Enter a site to see which requests get the header.',
@@ -373,11 +393,21 @@ describe('a header name and page loads, kept through the sheet', () => {
     expect(input).not.toHaveProperty('pageChromeIds');
   });
 
-  it('are kept by a duplicate', () => {
-    expect(toRuleInput(duplicateDraft(named), 'copy')).toMatchObject({
-      header: 'X-API-Key',
-      pageLoads: true,
-    });
+  // Page loads widen where the token goes, so a copy starts without them, like every new rule.
+  it('give a duplicate the header name, but not page loads', () => {
+    const input = toRuleInput(duplicateDraft(named), 'copy');
+    expect(input).toMatchObject({ header: 'X-API-Key' });
+    expect(input).not.toHaveProperty('pageLoads');
+  });
+
+  // Chrome applies page loads to a filter as to a site, so moving into Advanced keeps them, and the sheet
+  // shows the checkbox there too.
+  it('keep page loads when the rule moves into Advanced', () => {
+    const input = toRuleInput(
+      { ...toDraft(named), advanced: true, filter: '||api.example.com^' },
+      'k',
+    );
+    expect(input).toMatchObject({ filter: '||api.example.com^', pageLoads: true });
   });
 
   it('send no header name once the kind is no longer Custom', () => {

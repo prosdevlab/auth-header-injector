@@ -37,7 +37,7 @@ export interface Draft {
   enabled: boolean;
   /** The header a Custom (Raw) rule sets, as typed. Kept while another kind is chosen, which sets Authorization. */
   header: string;
-  /** Also when a page opens. Kept, not yet shown. */
+  /** Also when a page of the site opens: GET page opens, and frames from the same site. */
   pageLoads: boolean;
   /**
    * The answer to a tie: this rule wins or the other does, given against the rule `over`; none yet. It
@@ -46,14 +46,16 @@ export interface Draft {
   winner: { side: 'this' | 'other'; over: string } | null;
 }
 
-/** A copy of a rule for another site: its kind of token and secret, with the site left to name. */
+/**
+ * A copy of a rule for another site: its kind of token, secret and header, with the site left to name. Page
+ * loads start off, as in every new rule, since they widen where the token goes.
+ */
 export const duplicateDraft = (rule: Rule): Draft => ({
   ...newDraft(),
   scheme: rule.scheme,
   token: rule.token,
   username: rule.username ?? '',
   header: rule.header ?? AUTHORIZATION,
-  pageLoads: rule.pageLoads === true,
 });
 
 /** A new rule: this site only, Bearer, on. */
@@ -255,6 +257,8 @@ export interface Piece {
 }
 
 const NOT_OPENING = ' Not when you open the page itself.';
+/** Page opens and frames are GET only, and frames only from the same site (`rules.ts`). */
+const OPENING_LIMITS = ' Never for a form posted to it, and not when another site frames it.';
 
 /**
  * The sentence saying which requests get the header, naming it: in bold, or "the header you name" while a
@@ -268,7 +272,11 @@ export const coverageOf = (draft: Draft): Piece[] => {
   if (draft.advanced) {
     return [
       ...sends,
-      { text: ` on requests that match this filter, once Chrome accepts it.${NOT_OPENING}` },
+      {
+        text: draft.pageLoads
+          ? ` on requests that match this filter, once Chrome accepts it, and when a page it matches opens.${OPENING_LIMITS}`
+          : ` on requests that match this filter, once Chrome accepts it.${NOT_OPENING}`,
+      },
     ];
   }
   const site = siteOf(draft);
@@ -281,7 +289,11 @@ export const coverageOf = (draft: Draft): Piece[] => {
     ...sends,
     { text: ' on requests pages make to ' },
     { text: subdomains ? `${site} and its subdomains` : `${site} only`, strong: true },
-    { text: `, ${where}.${NOT_OPENING}` },
+    {
+      text: draft.pageLoads
+        ? `, ${where}, and when a page of it opens, from anywhere: a link, a redirect or a typed address.${OPENING_LIMITS}`
+        : `, ${where}.${NOT_OPENING}`,
+    },
   ];
 };
 

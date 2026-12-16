@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, useId, useReducer, useState } from 'rea
 import { flushSync } from 'react-dom';
 import type { RuleInput, TieAnswer } from '@/background/changes';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { ButtonGroup, RadioGroup } from '@/components/ui/radio';
 import { Sheet } from '@/components/ui/sheet';
@@ -320,6 +321,14 @@ export function RuleSheet({
           {/* Always present, so a screen reader announces each new result. */}
           <div role="status">{result ? <TryLine result={result} /> : null}</div>
         </div>
+
+        <Checkbox
+          id="sheet-page-loads"
+          label="Also when a page of it opens"
+          description="For sites that ask for the header before showing anything, like a protected preview."
+          checked={draft.pageLoads}
+          onChange={(pageLoads) => change({ pageLoads })}
+        />
 
         {tie ? (
           <Card icon="info">

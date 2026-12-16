@@ -81,6 +81,10 @@ export function RuleRow({
             </span>
           )}
           <span className="break-words text-xs text-on-surface-variant">{kindText(rule)}</span>
+          {/* It widens where the token goes, so the row says so. */}
+          {rule.pageLoads ? (
+            <span className="text-xs text-on-surface-variant">Also when a page of it opens</span>
+          ) : null}
           {refused ? (
             <span className="flex items-center gap-1 text-xs text-error">
               <Icon name="error" size={16} />
