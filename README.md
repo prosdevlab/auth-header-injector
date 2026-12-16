@@ -55,7 +55,9 @@ A frame gets it when a page of the same site opens the frame.
 It's off for every rule, and a copy made with **Duplicate** starts with it off, since it widens where the token
 goes. Even when it's on:
 
-- A form posted to the site doesn't send the header, wherever the form is.
+- It adds the header only to pages opened with GET, so a form posted to the site opens without it, wherever the
+  form is. A site's own service worker can pass a request on, though, and that is a request like any other: the
+  rule adds the header to it, page loads or not.
 - A frame gets it only when a page of the same site opens it. Chrome checks what opened the frame, not the page
   around it: a frame on another site's page doesn't get it, unless the frame later opens a page of the site
   itself.

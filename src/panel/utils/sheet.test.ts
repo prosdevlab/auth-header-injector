@@ -154,7 +154,8 @@ describe('coverageOf', () => {
     expect(sentence(draft({ pageLoads: true }))).toBe(
       'Sends [Authorization] on requests pages make to [api.example.com only], any path, and when a page ' +
         'of it opens, from anywhere: a link, a redirect, a typed address, or Chrome loading it ahead of ' +
-        'a click. Never for a form posted to it, and in a frame only when a page of the same site opens it.',
+        'a click. Only for a page opened with GET, not a form posted to it, and in a frame only when a ' +
+        'page of the same site opens it.',
     );
     expect(sentence(draft())).not.toContain('a page of it opens');
   });
@@ -163,7 +164,8 @@ describe('coverageOf', () => {
     const on = sentence(draft({ advanced: true, filter: '||api.example.com^', pageLoads: true }));
     expect(on).toBe(
       'Sends [Authorization] on requests that match this filter, once Chrome accepts it, and when a ' +
-        'page it matches opens or Chrome loads it ahead of a click. Never for a form posted to it, and in a ' +
+        'page it matches opens or Chrome loads it ahead of a click. Only for a page opened with GET, not a ' +
+        'form posted to it, and in a ' +
         'frame only when a page of the same site opens it.',
     );
     expect(sentence(draft({ advanced: true }))).toContain(
@@ -264,6 +266,18 @@ describe('tryAddress', () => {
       const unnamed = draft({ scheme: 'Raw', header: '', path: '/admin' });
       const wide = stored('wide', { label: 'Preview', pageLoads: true });
       expect(pageOpenOf(unnamed, [wide])).toBeUndefined();
+    });
+  });
+
+  // The worker keeps a saved token with a line break when an edit leaves it, but Chrome never gets the rule.
+  it("names no rule's header while this rule's token has a line break", () => {
+    const saved = stored('broken', { token: 'abc\ndef', pageLoads: true });
+    const narrow = stored('narrow', { label: 'Admin', path: '/admin' });
+    expect(
+      tryAddress(toDraft(saved), [saved, narrow], 'https://api.example.com/admin', saved),
+    ).toEqual({
+      kind: 'no',
+      text: "This rule's token has a line break, so no address gets its header",
     });
   });
 
