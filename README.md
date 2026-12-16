@@ -42,7 +42,20 @@ The switch at the top turns every rule off at once. Your rules are kept.
 ## How rules match
 
 A rule adds its header to requests a page makes, with `fetch` or `XMLHttpRequest`, to the addresses it covers.
-Opening a page in the address bar doesn't send the header, and neither do images, scripts or stylesheets.
+Images, scripts and stylesheets don't get it, and opening a page doesn't either, unless the rule says so.
+
+### When a page opens
+
+Some sites want the header before they show anything, like a protected preview. Turn on **Also when a page of it
+opens** in the rule sheet, and the rule also adds its header when a page it covers opens: from a link, a redirect
+or a typed address, from any site. Frames get it too when the page around them is on the same site.
+
+It's off for every rule, and a copy made with **Duplicate** starts with it off, since it widens where the token
+goes. Even when it's on:
+
+- A form posted to the site doesn't send the header, wherever the form is.
+- A page from another site that frames it doesn't send the header.
+- A page the site's own service worker answers from its cache never reaches the network, so it carries no header.
 
 ### Site
 
@@ -122,9 +135,9 @@ on 0.1.x keeps working. Every copied rule covers its site and subdomains, as it 
 
 ### Going back to an earlier version
 
-A version before 2.1 can't send a header other than `Authorization`. It lists a Custom rule that names one as
-made by a newer Auth HI!, with an upgrade icon in place of its switch, and doesn't use it. It can delete that
-rule but not change it; the rule works again once Auth HI! is updated.
+A version before 2.1 can't send a header other than `Authorization`, or add one when a page opens. It lists a
+rule that does either as made by a newer Auth HI!, with an upgrade icon in place of its switch, and doesn't use
+it. It can delete that rule but not change it; the rule works again once Auth HI! is updated.
 
 ## Troubleshooting
 
@@ -134,7 +147,8 @@ rule but not change it; the rule works again once Auth HI! is updated.
 - The page may call an API at another address. Check the requests in DevTools' Network tab, and add a rule for
   the host they go to.
 - Check that the rule and the switch at the top are on.
-- Only requests made with `fetch` or `XMLHttpRequest` get the header, not the page itself.
+- Only requests made with `fetch` or `XMLHttpRequest` get the header, and the page itself only when its rule
+  has **Also when a page of it opens** on.
 
 **A rule is marked as refused.** Chrome refused the set of rules, so none is applied. The panel names the rule
 and its reason; edit it or turn it off.

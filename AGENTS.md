@@ -3,8 +3,8 @@
 Instructions for coding agents (Claude Code, Codex, Cursor and others) and for people working in this repository.
 `CLAUDE.md` imports this file, so it is the single source.
 
-Auth HI! is a Chrome extension (Manifest V3) that adds an `Authorization` header to the requests you choose, by URL
-pattern. The README is for users; this file is for changing the code.
+Auth HI! is a Chrome extension (Manifest V3) that adds a header you name, `Authorization` unless you say otherwise, to the requests you choose,
+by URL pattern. The README is for users; this file is for changing the code.
 
 ## Commands
 
