@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Auth HI!",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "minimum_chrome_version": "158",
   "description": "Modify request headers by site: add an Authorization header, a Bearer token, Basic or an API key. Tokens stay on your computer.",
   "icons": {
