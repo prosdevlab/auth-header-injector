@@ -258,11 +258,13 @@ export interface Piece {
 
 const NOT_OPENING = ' Not when you open the page itself.';
 /**
- * Page opens and frames are GET only, and a frame only when a page of the same site opens it: Chrome
- * compares the frame's opener with its address, not the page around it (`rules.ts`).
+ * Page loads add GET page opens and frames only; a site's service worker that passes a posted form on with
+ * `fetch` makes a request like any other, which the rule covers either way. A frame gets it only when a
+ * page of the same site opens it: Chrome compares the frame's opener with its address, not the page around
+ * it (`rules.ts`).
  */
 const OPENING_LIMITS =
-  ' Never for a form posted to it, and in a frame only when a page of the same site opens it.';
+  ' Only for a page opened with GET, not a form posted to it, and in a frame only when a page of the same site opens it.';
 
 /**
  * The sentence saying which requests get the header, naming it: in bold, or "the header you name" while a
@@ -420,6 +422,12 @@ export const tryAddress = (
   }
   if (!draft.enabled)
     return { kind: 'no', text: 'This rule is off, so no address gets its header' };
+  // An edit can keep a saved token with a line break; Chrome is never given that rule.
+  if (badValue(mine))
+    return {
+      kind: 'no',
+      text: "This rule's token has a line break, so no address gets its header",
+    };
   const tie = tieOf(draft, rules, saved, now);
   // Only the rules Chrome is given: not one from a newer version, nor one whose token it would refuse.
   const applied = rules.filter((rule) => rule.id !== mine.id && readable(rule) && !badValue(rule));
