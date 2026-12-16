@@ -49,53 +49,60 @@ test.describe('updating from 2.0.1', () => {
 test.describe('going back to 2.0.1', () => {
   test.use({ startFrom: '2.0.1' });
 
-  test("leaves 2.1's rules alone, sends nothing for them, and keeps its own working", async ({
+  test('leaves the rules 2.1 saved alone, sends nothing for them, and keeps its own working', async ({
     extension,
     echoPort,
   }) => {
     const host = `localhost:${echoPort}`;
     const site = `http://${host}`;
-    // As 2.1 stores them: each needs reader 2.
-    const keys = {
-      ...rule('keys', `${host}/keys`, 'key-token'),
-      scheme: 'Raw',
-      header: 'X-API-Key',
-      chromeId: 900,
-      needs: 2,
-      createdAt: 1,
-      updatedAt: 1,
-    };
-    const pages = {
-      ...rule('pages', host, 'page-token'),
-      chromeId: 901,
-      pageLoads: true,
-      pageChromeIds: [902, 903],
-      needs: 2,
-      createdAt: 1,
-      updatedAt: 1,
-    };
-    expect((await extension.add(rule('mine', `${host}/mine`, 'mine-token'))).success).toBe(true);
-    const { rules_v2: stored } = (await extension.read('local', ['rules_v2'])) as {
-      rules_v2: unknown[];
-    };
-    await extension.write('local', { rules_v2: [...stored, keys, pages] });
-    await extension.restart();
-
-    await expect.poll(() => extension.header(site, '/mine')).toBe('Bearer mine-token');
-    await extension.settle();
-    const [headers] = await extension.headers(site, ['/keys/echo']);
-    expect(headers?.['x-api-key']).toBeUndefined();
-    expect(headers?.authorization).toBeUndefined();
-
-    clearReceived();
-    await extension.page(`${site}/page/opened`);
-    expect(
+    const opened = (path: string) =>
       requestsReceived()
-        .filter((r) => r.path === '/page/opened')
-        .map((r) => r.authorization),
-    ).toEqual([null]);
+        .filter((r) => r.path === path)
+        .map((r) => r.authorization);
+    type Stored = { id: string };
+    const saved = async () =>
+      ((await extension.read('local', ['rules_v2'])) as { rules_v2: Stored[] }).rules_v2;
 
-    const after = (await extension.read('local', ['rules_v2'])) as { rules_v2: unknown[] };
-    expect(after.rules_v2).toEqual(expect.arrayContaining([keys, pages]));
+    await test.step('on 2.0.1: a rule of its own', async () => {
+      expect((await extension.add(rule('mine', `${host}/mine`, 'mine-token'))).success).toBe(true);
+    });
+
+    let written: Stored[] = [];
+    await test.step('on 2.1: a rule naming X-API-Key, and one with page loads, both applying', async () => {
+      await extension.update();
+      expect(
+        (
+          await extension.add(
+            { ...rule('keys', `${host}/keys`, 'key-token'), scheme: 'Raw', header: 'X-API-Key' },
+            { ...rule('pages', `${host}/pages`, 'page-token'), pageLoads: true },
+          )
+        ).success,
+      ).toBe(true);
+      await expect
+        .poll(async () => (await extension.headers(site, ['/keys/echo']))[0]?.['x-api-key'])
+        .toBe('key-token');
+      clearReceived();
+      await extension.page(`${site}/pages/opened-on-2.1`);
+      expect(opened('/pages/opened-on-2.1')).toEqual(['Bearer page-token']);
+      written = await saved();
+      expect(written.filter((r) => r.id !== 'mine')).toEqual([
+        expect.objectContaining({ id: 'keys', needs: 2 }),
+        expect.objectContaining({ id: 'pages', needs: 2 }),
+      ]);
+    });
+
+    await test.step('rolled back to 2.0.1: nothing for them, the rules kept, its own still applying', async () => {
+      await extension.rollBack();
+      await expect.poll(() => extension.header(site, '/mine')).toBe('Bearer mine-token');
+      await extension.settle();
+      const [headers] = await extension.headers(site, ['/keys/echo']);
+      expect(headers?.['x-api-key']).toBeUndefined();
+      expect(headers?.authorization).toBeUndefined();
+      expect(await extension.header(site, '/pages/echo')).toBeNull();
+      clearReceived();
+      await extension.page(`${site}/pages/opened-on-2.0.1`);
+      expect(opened('/pages/opened-on-2.0.1')).toEqual([null]);
+      expect(await saved()).toEqual(written);
+    });
   });
 });

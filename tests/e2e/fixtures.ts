@@ -159,6 +159,11 @@ export interface Extension {
    * the same profile: an update that keeps the extension's id and its storage. Needs `startFrom`.
    */
   update(): Promise<void>;
+  /**
+   * After `update()`: quits the browser, puts `startFrom`'s files back under a higher version, and starts
+   * it again on the same profile, as the store's rollback republishes the previous version.
+   */
+  rollBack(): Promise<void>;
 }
 
 interface Options {
@@ -344,6 +349,20 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
         const manifest = join(loaded, 'manifest.json');
         const parsed = JSON.parse(readFileSync(manifest, 'utf8'));
         if (parsed.version === startFrom) parsed.version = `${startFrom}.1`;
+        writeFileSync(manifest, JSON.stringify(parsed));
+        await launch();
+      },
+      async rollBack() {
+        if (!startFrom) throw new Error('rollBack() needs a test that sets startFrom');
+        const manifest = join(loaded, 'manifest.json');
+        const current: string = JSON.parse(readFileSync(manifest, 'utf8')).version;
+        await close();
+        rmSync(loaded, { recursive: true, force: true });
+        cpSync(await releasedBuild(startFrom), loaded, { recursive: true });
+        rmSync(join(profile, 'Default', 'Service Worker'), { recursive: true, force: true });
+        // The store republishes the old code under a version above the current one.
+        const parsed = JSON.parse(readFileSync(manifest, 'utf8'));
+        parsed.version = `${current}.1`;
         writeFileSync(manifest, JSON.stringify(parsed));
         await launch();
       },
