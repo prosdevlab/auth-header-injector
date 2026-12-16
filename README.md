@@ -48,13 +48,17 @@ Images, scripts and stylesheets don't get it, and opening a page doesn't either,
 
 Some sites want the header before they show anything, like a protected preview. Turn on **Also when a page of it
 opens** in the rule sheet, and the rule also adds its header when a page it covers opens: from a link, a redirect
-or a typed address, from any site. Frames get it too when the page around them is on the same site.
+or a typed address, from any site. Chrome also sends it when it loads a page ahead of a click, a prefetch or
+prerender the page you're on asks for, so the site can get a request for a page you never open.
+A frame gets it when a page of the same site opens the frame.
 
 It's off for every rule, and a copy made with **Duplicate** starts with it off, since it widens where the token
 goes. Even when it's on:
 
 - A form posted to the site doesn't send the header, wherever the form is.
-- A page from another site that frames it doesn't send the header.
+- A frame gets it only when a page of the same site opens it. Chrome checks what opened the frame, not the page
+  around it: a frame on another site's page doesn't get it, unless the frame later opens a page of the site
+  itself.
 - A page the site's own service worker answers from its cache never reaches the network, so it carries no header.
 
 ### Site

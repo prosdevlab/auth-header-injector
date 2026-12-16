@@ -153,8 +153,8 @@ describe('coverageOf', () => {
   it('says what page loads add, and their two limits, only when they are on', () => {
     expect(sentence(draft({ pageLoads: true }))).toBe(
       'Sends [Authorization] on requests pages make to [api.example.com only], any path, and when a page ' +
-        'of it opens, from anywhere: a link, a redirect or a typed address. Never for a form posted to ' +
-        'it, and not when another site frames it.',
+        'of it opens, from anywhere: a link, a redirect, a typed address, or Chrome loading it ahead of ' +
+        'a click. Never for a form posted to it, and in a frame only when a page of the same site opens it.',
     );
     expect(sentence(draft())).not.toContain('a page of it opens');
   });
@@ -163,7 +163,8 @@ describe('coverageOf', () => {
     const on = sentence(draft({ advanced: true, filter: '||api.example.com^', pageLoads: true }));
     expect(on).toBe(
       'Sends [Authorization] on requests that match this filter, once Chrome accepts it, and when a ' +
-        'page it matches opens. Never for a form posted to it, and not when another site frames it.',
+        'page it matches opens or Chrome loads it ahead of a click. Never for a form posted to it, and in a ' +
+        'frame only when a page of the same site opens it.',
     );
     expect(sentence(draft({ advanced: true }))).toContain(
       'once Chrome accepts it. Not when you open the page itself.',
@@ -208,40 +209,61 @@ describe('tieOf and tieAnswerOf', () => {
 describe('tryAddress', () => {
   const at = 'https://api.example.com/v1/me';
 
-  // Only rules with page loads apply when the page itself opens, so its winner can differ from its
-  // requests' winner.
+  // Only rules with page loads apply when the page itself opens, so it can get other headers, or from
+  // other rules, than its requests.
   describe('when the page itself opens', () => {
     const admin = 'https://api.example.com/admin';
     const pageOpenOf = (d: Draft, rules: Rule[]) => {
       const result = tryAddress(d, rules, admin);
       return result && 'pageOpen' in result ? result.pageOpen : undefined;
     };
+    const keys = (extra: Partial<Rule> = {}) =>
+      stored('keys', { label: 'Keys', scheme: 'Raw', header: 'X-API-Key', ...extra });
 
     it('names a wider rule with page loads, when this one wins only the requests', () => {
       const wide = stored('wide', { label: 'Preview', pageLoads: true });
       expect(tryAddress(draft({ path: '/admin' }), [wide], admin)?.kind).toBe('yes');
-      expect(pageOpenOf(draft({ path: '/admin' }), [wide])).toEqual({
-        mine: false,
-        name: 'Preview',
-      });
+      expect(pageOpenOf(draft({ path: '/admin' }), [wide])).toEqual([
+        { header: 'Authorization', name: 'Preview', mine: false },
+      ]);
     });
 
     it('names this rule, when it has page loads and another wins the requests', () => {
       const narrow = stored('narrow', { label: 'Admin', path: '/admin' });
       expect(tryAddress(draft({ pageLoads: true }), [narrow], admin)?.kind).toBe('other');
-      expect(pageOpenOf(draft({ pageLoads: true }), [narrow])).toEqual({ mine: true });
+      expect(pageOpenOf(draft({ pageLoads: true }), [narrow])).toEqual([
+        { header: 'Authorization', name: 'api.example.com', mine: true },
+      ]);
     });
 
-    it('says nothing when the same rule wins both, or none has page loads', () => {
+    // The requests get X-API-Key too, but the page itself only gets what has page loads.
+    it('leaves out a header whose rule has no page loads', () => {
+      expect(pageOpenOf(draft({ pageLoads: true }), [keys()])).toEqual([
+        { header: 'Authorization', name: 'api.example.com', mine: true },
+      ]);
+    });
+
+    it('lists every header the page gets, when one comes from another rule', () => {
+      const wide = stored('wide', { label: 'Preview', pageLoads: true });
+      expect(pageOpenOf(draft({ path: '/admin' }), [wide, keys({ pageLoads: true })])).toEqual([
+        { header: 'Authorization', name: 'Preview', mine: false },
+        { header: 'X-API-Key', name: 'Keys', mine: false },
+      ]);
+    });
+
+    it('says nothing when the page gets what its requests get, or nothing at all', () => {
       const narrow = stored('narrow', { label: 'Admin', path: '/admin', pageLoads: true });
       expect(pageOpenOf(draft({ pageLoads: true }), [narrow])).toBeUndefined();
+      expect(pageOpenOf(draft({ pageLoads: true }), [keys({ pageLoads: true })])).toBeUndefined();
       expect(pageOpenOf(draft(), [stored('wide', { label: 'Preview' })])).toBeUndefined();
       expect(pageOpenOf(draft({ path: '/admin', pageLoads: true }), [])).toBeUndefined();
     });
 
-    it('compares only rules that set the same header', () => {
-      const keys = stored('keys', { scheme: 'Raw', header: 'X-API-Key', pageLoads: true });
-      expect(pageOpenOf(draft({ path: '/admin' }), [keys])).toBeUndefined();
+    it('counts no header from this rule while its name is empty', () => {
+      // Counted as Authorization, it would win the requests, and the page's line would name Preview.
+      const unnamed = draft({ scheme: 'Raw', header: '', path: '/admin' });
+      const wide = stored('wide', { label: 'Preview', pageLoads: true });
+      expect(pageOpenOf(unnamed, [wide])).toBeUndefined();
     });
   });
 
