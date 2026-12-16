@@ -257,8 +257,12 @@ export interface Piece {
 }
 
 const NOT_OPENING = ' Not when you open the page itself.';
-/** Page opens and frames are GET only, and frames only from the same site (`rules.ts`). */
-const OPENING_LIMITS = ' Never for a form posted to it, and not when another site frames it.';
+/**
+ * Page opens and frames are GET only, and a frame only when a page of the same site opens it: Chrome
+ * compares the frame's opener with its address, not the page around it (`rules.ts`).
+ */
+const OPENING_LIMITS =
+  ' Never for a form posted to it, and in a frame only when a page of the same site opens it.';
 
 /**
  * The sentence saying which requests get the header, naming it: in bold, or "the header you name" while a
@@ -274,7 +278,7 @@ export const coverageOf = (draft: Draft): Piece[] => {
       ...sends,
       {
         text: draft.pageLoads
-          ? ` on requests that match this filter, once Chrome accepts it, and when a page it matches opens.${OPENING_LIMITS}`
+          ? ` on requests that match this filter, once Chrome accepts it, and when a page it matches opens or Chrome loads it ahead of a click.${OPENING_LIMITS}`
           : ` on requests that match this filter, once Chrome accepts it.${NOT_OPENING}`,
       },
     ];
@@ -291,7 +295,7 @@ export const coverageOf = (draft: Draft): Piece[] => {
     { text: subdomains ? `${site} and its subdomains` : `${site} only`, strong: true },
     {
       text: draft.pageLoads
-        ? `, ${where}, and when a page of it opens, from anywhere: a link, a redirect or a typed address.${OPENING_LIMITS}`
+        ? `, ${where}, and when a page of it opens, from anywhere: a link, a redirect, a typed address, or Chrome loading it ahead of a click.${OPENING_LIMITS}`
         : `, ${where}.${NOT_OPENING}`,
     },
   ];
@@ -355,11 +359,18 @@ export interface AlsoSent {
 }
 
 /** What "Try an address" says. */
+/** A header the page itself gets when it opens, and the rule it comes from: `mine` is the draft. */
+export interface OpenSent {
+  header: string;
+  name: string;
+  mine: boolean;
+}
+
 /**
- * When the page itself opens and gets the header from another rule than its requests do: only rules with
- * page loads apply then. `mine` is the draft.
+ * What the page itself gets when it opens, when that isn't what its requests get: only rules with page
+ * loads apply then, so a header can come from another rule, or not come at all.
  */
-export type PageOpen = { mine: true } | { mine: false; name: string };
+export type PageOpen = OpenSent[];
 
 export type TryResult =
   /** `header` is undefined while a Custom rule's name is empty or refused. */
@@ -424,19 +435,8 @@ export const tryAddress = (
     name: nameOf(rule),
     header: rule.header ?? AUTHORIZATION,
   }));
-  const ranked = same.sort(byPrecedence);
-  const winner = ranked[0];
-  // A page opening is matched by the rules with page loads only, at the same priorities.
-  const opener = ranked.find((rule) => rule.pageLoads === true);
-  const pageOpen =
-    opener && opener.id !== winner?.id
-      ? {
-          pageOpen:
-            opener.id === mine.id
-              ? ({ mine: true } as const)
-              : ({ mine: false, name: nameOf(opener) } as const),
-        }
-      : {};
+  const winner = same.sort(byPrecedence)[0];
+  const pageOpen = pageOpenOf(covering, mine, header);
   if (!winner || winner.id === mine.id) return { kind: 'yes', header, also, ...pageOpen };
   return {
     kind: 'other',
@@ -455,6 +455,31 @@ const partition = <T>(items: T[], test: (item: T) => boolean): [T[], T[]] => [
 ];
 
 /** The rule Chrome uses for each header among `rules`, by precedence, in the order they come first. */
+/**
+ * What the page itself gets when it opens, or nothing when it's what its requests get. Chrome matches a
+ * page opening with the rules that have page loads only, at the same priorities, so each header's winner
+ * is found among those. A draft without a usable header name sends nothing, either way.
+ */
+const pageOpenOf = (
+  covering: Rule[],
+  mine: Rule,
+  header: string | undefined,
+): { pageOpen?: PageOpen } => {
+  const usable = covering.filter((rule) => rule.id !== mine.id || header !== undefined);
+  const requests = winnersByHeader(usable).map((rule) => rule.id);
+  const opens = winnersByHeader(usable.filter((rule) => rule.pageLoads === true));
+  const same =
+    opens.length === requests.length && opens.every((rule) => requests.includes(rule.id));
+  if (opens.length === 0 || same) return {};
+  return {
+    pageOpen: opens.map((rule) => ({
+      header: rule.header ?? AUTHORIZATION,
+      name: nameOf(rule),
+      mine: rule.id === mine.id,
+    })),
+  };
+};
+
 export const winnersByHeader = (rules: Rule[]): Rule[] =>
   [...rules]
     .sort(byPrecedence)

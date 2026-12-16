@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useId, useReducer, useState } from 'react';
+import { type FormEvent, Fragment, type ReactNode, useId, useReducer, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { RuleInput, TieAnswer } from '@/background/changes';
 import { Button } from '@/components/ui/button';
@@ -633,8 +633,8 @@ function TryLine({ result }: { result: NonNullable<ReturnType<typeof tryAddress>
             </span>
           </span>
         </span>
-        <PageOpenLine header={result.header} pageOpen={result.pageOpen} />
         <AlsoLines also={result.also} />
+        <PageOpenLine pageOpen={result.pageOpen} />
       </span>
     );
   }
@@ -647,8 +647,8 @@ function TryLine({ result }: { result: NonNullable<ReturnType<typeof tryAddress>
             This address would get <HeaderName header={result.header} /> from this rule
           </span>
         </span>
-        <PageOpenLine header={result.header} pageOpen={result.pageOpen} />
         <AlsoLines also={result.also} />
+        <PageOpenLine pageOpen={result.pageOpen} />
       </span>
     );
   }
@@ -665,24 +665,28 @@ function HeaderName({ header }: { header: string | undefined }) {
   return header ? <span className="font-mono">{header}</span> : <>the header you name</>;
 }
 
-/** Other headers the address gets from other rules: sent as well, so no rule replaces another. */
-/** When the page itself opens, another rule's header goes: only rules with page loads apply then. */
-function PageOpenLine({
-  header,
-  pageOpen,
-}: {
-  header: string | undefined;
-  pageOpen: PageOpen | undefined;
-}) {
+/**
+ * What the page itself gets when it opens, when that isn't what its requests get: only rules with page loads
+ * apply then. Every header it gets, so the lines above aren't read as applying to it too.
+ */
+function PageOpenLine({ pageOpen }: { pageOpen: PageOpen | undefined }) {
   if (!pageOpen) return null;
   return (
     <span className="break-words text-xs leading-[1.4] text-on-surface-variant">
-      When this page opens, it gets <HeaderName header={header} /> from{' '}
-      {pageOpen.mine ? 'this rule' : <strong>{pageOpen.name}</strong>} instead.
+      When this page opens, it gets only{' '}
+      {pageOpen.map(({ header, name, mine }, i) => (
+        <Fragment key={header}>
+          {i === 0 ? '' : i === pageOpen.length - 1 ? ' and ' : ', '}
+          <span className="font-mono">{header}</span> from{' '}
+          {mine ? 'this rule' : <strong>{name}</strong>}
+        </Fragment>
+      ))}
+      .
     </span>
   );
 }
 
+/** Other headers the address gets from other rules: sent as well, so no rule replaces another. */
 function AlsoLines({ also }: { also: { name: string; header: string }[] }) {
   return also.map(({ name, header }) => (
     <span key={header} className="break-words text-xs leading-[1.4] text-on-surface-variant">
