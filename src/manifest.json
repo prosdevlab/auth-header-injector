@@ -3,7 +3,7 @@
   "name": "Auth HI!",
   "version": "2.0.1",
   "minimum_chrome_version": "158",
-  "description": "Add an Authorization header to the requests you choose, by site: Bearer, Basic or as is. Tokens stay on your computer.",
+  "description": "Modify request headers by site: add an Authorization header, a Bearer token, Basic or an API key. Tokens stay on your computer.",
   "icons": {
     "16": "icon-16.png",
     "32": "icon-32.png",
