@@ -208,6 +208,43 @@ describe('tieOf and tieAnswerOf', () => {
 describe('tryAddress', () => {
   const at = 'https://api.example.com/v1/me';
 
+  // Only rules with page loads apply when the page itself opens, so its winner can differ from its
+  // requests' winner.
+  describe('when the page itself opens', () => {
+    const admin = 'https://api.example.com/admin';
+    const pageOpenOf = (d: Draft, rules: Rule[]) => {
+      const result = tryAddress(d, rules, admin);
+      return result && 'pageOpen' in result ? result.pageOpen : undefined;
+    };
+
+    it('names a wider rule with page loads, when this one wins only the requests', () => {
+      const wide = stored('wide', { label: 'Preview', pageLoads: true });
+      expect(tryAddress(draft({ path: '/admin' }), [wide], admin)?.kind).toBe('yes');
+      expect(pageOpenOf(draft({ path: '/admin' }), [wide])).toEqual({
+        mine: false,
+        name: 'Preview',
+      });
+    });
+
+    it('names this rule, when it has page loads and another wins the requests', () => {
+      const narrow = stored('narrow', { label: 'Admin', path: '/admin' });
+      expect(tryAddress(draft({ pageLoads: true }), [narrow], admin)?.kind).toBe('other');
+      expect(pageOpenOf(draft({ pageLoads: true }), [narrow])).toEqual({ mine: true });
+    });
+
+    it('says nothing when the same rule wins both, or none has page loads', () => {
+      const narrow = stored('narrow', { label: 'Admin', path: '/admin', pageLoads: true });
+      expect(pageOpenOf(draft({ pageLoads: true }), [narrow])).toBeUndefined();
+      expect(pageOpenOf(draft(), [stored('wide', { label: 'Preview' })])).toBeUndefined();
+      expect(pageOpenOf(draft({ path: '/admin', pageLoads: true }), [])).toBeUndefined();
+    });
+
+    it('compares only rules that set the same header', () => {
+      const keys = stored('keys', { scheme: 'Raw', header: 'X-API-Key', pageLoads: true });
+      expect(pageOpenOf(draft({ path: '/admin' }), [keys])).toBeUndefined();
+    });
+  });
+
   it('says nothing until an address is typed', () => {
     expect(tryAddress(draft(), [], '  ')).toBeNull();
   });

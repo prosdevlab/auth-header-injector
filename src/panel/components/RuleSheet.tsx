@@ -23,6 +23,7 @@ import {
   headerChips,
   nameOf,
   openSheet,
+  type PageOpen,
   SaveFailed,
   type Scope,
   setAsideOf,
@@ -632,6 +633,7 @@ function TryLine({ result }: { result: NonNullable<ReturnType<typeof tryAddress>
             </span>
           </span>
         </span>
+        <PageOpenLine header={result.header} pageOpen={result.pageOpen} />
         <AlsoLines also={result.also} />
       </span>
     );
@@ -645,6 +647,7 @@ function TryLine({ result }: { result: NonNullable<ReturnType<typeof tryAddress>
             This address would get <HeaderName header={result.header} /> from this rule
           </span>
         </span>
+        <PageOpenLine header={result.header} pageOpen={result.pageOpen} />
         <AlsoLines also={result.also} />
       </span>
     );
@@ -663,6 +666,23 @@ function HeaderName({ header }: { header: string | undefined }) {
 }
 
 /** Other headers the address gets from other rules: sent as well, so no rule replaces another. */
+/** When the page itself opens, another rule's header goes: only rules with page loads apply then. */
+function PageOpenLine({
+  header,
+  pageOpen,
+}: {
+  header: string | undefined;
+  pageOpen: PageOpen | undefined;
+}) {
+  if (!pageOpen) return null;
+  return (
+    <span className="break-words text-xs leading-[1.4] text-on-surface-variant">
+      When this page opens, it gets <HeaderName header={header} /> from{' '}
+      {pageOpen.mine ? 'this rule' : <strong>{pageOpen.name}</strong>} instead.
+    </span>
+  );
+}
+
 function AlsoLines({ also }: { also: { name: string; header: string }[] }) {
   return also.map(({ name, header }) => (
     <span key={header} className="break-words text-xs leading-[1.4] text-on-surface-variant">
