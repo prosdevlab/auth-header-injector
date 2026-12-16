@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Auth HI!",
   "version": "2.0.1",
-  "minimum_chrome_version": "116",
+  "minimum_chrome_version": "158",
   "description": "Add an Authorization header to the requests you choose, by site: Bearer, Basic or as is. Tokens stay on your computer.",
   "icons": {
     "16": "icon-16.png",

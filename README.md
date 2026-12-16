@@ -21,7 +21,7 @@ For developers who test APIs and staging sites with different tokens, without pa
 
 Install **Auth HI!** from the
 [Chrome Web Store](https://chromewebstore.google.com/detail/auth-hi/ddiooflfafaohgaanacpenialdamjckb). Chrome keeps
-it up to date.
+it up to date. It needs Chrome 158 or later; an older Chrome keeps the version it has.
 
 The official extension's ID is `ddiooflfafaohgaanacpenialdamjckb`; you can see it at `chrome://extensions` with
 Developer mode on.

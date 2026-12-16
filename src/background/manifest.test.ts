@@ -24,10 +24,11 @@ it('asks for exactly these permissions', () => {
   expect(manifest.host_permissions).toEqual(['<all_urls>']);
 });
 
-// 116: the side panel's open() needs it. An older Chrome isn't offered the update and keeps the version it
-// has.
-it('needs Chrome 116 or later', () => {
-  expect(manifest.minimum_chrome_version).toBe('116');
+// 158: close to current Chrome, while few people use an older one, so the extension can use what Chrome
+// offers now (116 was enough for the side panel's open()). An older Chrome isn't offered the update and
+// keeps the version it has.
+it('needs Chrome 158 or later', () => {
+  expect(manifest.minimum_chrome_version).toBe('158');
 });
 
 it('watches no requests: no webRequest anywhere in the source', () => {
