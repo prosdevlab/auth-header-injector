@@ -374,13 +374,19 @@ test('1: the rule sheet, light', async ({ session, browser }) => {
   await panel.getByRole('button', { name: 'Add rule' }).first().click();
   const sheet = panel.getByRole('dialog', { name: 'Add rule' });
   await sheet.getByLabel('Site that receives the token').fill('api.example.com');
-  await sheet.getByLabel('Token', { exact: true }).fill('example-partner-token-c41e');
+  // A Custom rule naming its header: any header, not only Authorization.
+  await sheet.getByRole('group', { name: 'Kind of token' }).getByText('Custom').click();
+  await sheet.getByRole('button', { name: 'X-API-Key' }).click();
+  await sheet.getByLabel('Token', { exact: true }).fill('example-partner-key-c41e');
   await sheet.getByLabel('Name').fill('Partner API');
-  // Filling the name scrolled the sheet; the shot shows it from the site down.
+  // The shot shows the sheet from what the rule sends down: the page-load choice, the kind and the header.
   await sheet.getByLabel('Name').blur();
-  await sheet.evaluate((dialog) => {
-    for (const el of [dialog, ...dialog.querySelectorAll('*')]) el.scrollTop = 0;
-  });
+  await sheet
+    .getByText('Sends', { exact: false })
+    .first()
+    .evaluate((el) => {
+      el.closest('div')?.scrollIntoView({ block: 'start' });
+    });
   // No hover left on a control under the pointer.
   await panel.mouse.move(PANEL_WIDTH - 1, 1);
   await expect(sheet).toContainText('api.example.com only');
@@ -391,7 +397,8 @@ test('1: the rule sheet, light', async ({ session, browser }) => {
     chromeId: 1,
     site: 'api.example.com',
     exact: true,
-    scheme: 'Bearer',
+    scheme: 'Raw',
+    header: 'X-API-Key',
     token: 't',
     enabled: true,
     createdAt: 0,
@@ -408,7 +415,7 @@ test('1: the rule sheet, light', async ({ session, browser }) => {
     browser,
     {
       headline: 'Name a site, paste a token',
-      line: 'This site only, or its subdomains too, and a path if you need one.',
+      line: 'Authorization, an API key or any header you name, to the site you choose, and when its pages open if you want.',
       proof: {
         title: 'This rule covers',
         rows: addresses.map((address) => [
