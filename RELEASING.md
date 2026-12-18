@@ -75,12 +75,35 @@ account that owns the listing:
    after it has passed review".
 
 The store says review can take up to several weeks; broad permissions slow it. Once it's approved, Chrome
-updates everyone. **Roll back to previous version**, on the Package tab, rolls back the live version; it does
-not cancel a pending review.
+updates everyone. To undo a release, see [Rolling back](#rolling-back).
 
-## Rolling back from 2.x to 0.1.3
+## Rolling back
 
-**Roll back to previous version** puts 0.1.3 back on every computer. What that means for people's rules:
+**Roll back to previous version**, on the Package tab, publishes the version before the live one again, under a
+new version number you give it, higher than the live one (rolling back 2.1.0 to 2.0.1 might be 2.1.1). From
+Chrome's [rollback docs](https://developer.chrome.com/docs/webstore/rollback):
+
+- It goes live within a minute, without review, and installed copies get it through Chrome's normal updates.
+- It discards any version waiting for review, and any rollout to a share of users. Upload it again afterwards.
+- It goes back one version only: rolling back again returns to the version just rolled back from.
+- The next release needs a version above the rollback's.
+
+The docs don't promise to keep an extension's storage. An update keeps it, and the end-to-end test "going back to
+2.0.1" (`tests/e2e/update.spec.ts`) checks that a rollback on the same profile leaves the stored rules as they were.
+
+### From 2.1 to 2.0.1
+
+- **Rules that send `Authorization` and don't add it when a page opens** keep working as they did.
+- **Rules that name another header, or add it when a page opens,** are set aside: 2.0.1 lists them as made by a
+  newer Auth HI!, sends nothing for them, and can delete them but not change them.
+- **Going forward again,** the set-aside rules work as before, and rules added or changed on 2.0.1 are kept.
+
+Say so in the store listing when rolling back, so people know why some rules stopped.
+
+### From 2.x to 0.1.3
+
+Rolling back no longer reaches 0.1.3, since a rollback goes back one version. Kept for the record of what it meant
+when 2.0.0 was the live version: **Roll back to previous version** put 0.1.3 back on every computer.
 
 - **It brings back** the rules 0.1.3 kept in Chrome sync, tokens included, as they were when 2.x copied them.
   2.x never writes sync, so that copy is untouched.
