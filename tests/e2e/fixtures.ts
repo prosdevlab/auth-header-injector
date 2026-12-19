@@ -53,6 +53,8 @@ export interface Received {
   /** The Host header: `localhost:<port>` or `127.0.0.1:<port>`. */
   host: string;
   authorization: string | null;
+  /** `X-API-Key`, for rules that name their header. */
+  apiKey: string | null;
   /** `Sec-Purpose` (or `Purpose`) for a prefetch or prerender. */
   purpose: string | string[] | null;
 }
@@ -204,6 +206,7 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
           method: req.method ?? 'GET',
           host: req.headers.host ?? '',
           authorization: req.headers.authorization ?? null,
+          apiKey: (req.headers['x-api-key'] as string | undefined) ?? null,
           purpose: req.headers['sec-purpose'] ?? req.headers.purpose ?? null,
         });
         const page = pageFor(url);
