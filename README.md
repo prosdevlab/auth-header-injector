@@ -161,8 +161,8 @@ so. Rules made by a newer Auth HI! than the one exporting are left out of the fi
 ## Privacy and permissions
 
 Rules and tokens are stored in Chrome's local storage, on this computer. They don't sync to your other
-computers. Auth HI! sends a token only as the `Authorization` header, to the sites its rule names. It collects no
-usage data, has no analytics, and makes no requests of its own.
+computers. Auth HI! sends a token only as its rule's header, `Authorization` unless you name another, to the
+sites the rule names. It collects no usage data, has no analytics, and makes no requests of its own.
 
 | Permission | Why |
 | --- | --- |
