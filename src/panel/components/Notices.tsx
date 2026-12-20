@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { FileButton } from '@/components/ui/file-button';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Notice } from '@/components/ui/notice';
 import type { Rule } from '@/shared/types';
@@ -11,6 +12,7 @@ import {
   rulesCount,
   skippedTitle,
 } from '../utils/recovery';
+import { RULES_FILE } from './Transfer';
 
 /**
  * Once after updating from 0.1.x: what came across, that tokens stay on this computer now, and the rules
@@ -206,9 +208,21 @@ const STEPS: Array<[string, string]> = [
 /**
  * Before the first rule: what Auth HI! does, in three steps, and what to know before starting. Until
  * rules from 0.1.x arrive, someone who used it on another computer is told they will; v2's own rules
- * never sync.
+ * never sync. A rules file is the second way in, for someone moving computers; a file it refuses says so
+ * above the two buttons.
  */
-export function FirstRun({ syncing, onAddRule }: { syncing: boolean; onAddRule: () => void }) {
+export function FirstRun({
+  syncing,
+  onAddRule,
+  onImport,
+  notice,
+}: {
+  syncing: boolean;
+  onAddRule: () => void;
+  onImport: (file: File) => void;
+  /** A file's answer: why it was refused, or what it did when it added nothing. */
+  notice?: ReactNode;
+}) {
   return (
     <div className="flex flex-1 flex-col gap-5 px-4 pt-6 pb-4">
       <div className="flex flex-col gap-2">
@@ -249,13 +263,30 @@ export function FirstRun({ syncing, onAddRule }: { syncing: boolean; onAddRule: 
             Rules made in this version stay on this computer.
           </p>
         ) : null}
+        {notice ? <div className="-mx-4 -mt-3">{notice}</div> : null}
         <Button className="w-full" onClick={onAddRule}>
           Add your first rule
         </Button>
+        <FileButton
+          id={FIRST_IMPORT}
+          variant="outline"
+          className="w-full"
+          accept={RULES_FILE}
+          onFile={onImport}
+        >
+          Import rules file
+        </FileButton>
+        <p className="text-xs leading-normal text-on-surface-variant">
+          From another computer or a teammate: an Auth HI! rules file, up to 1 MB and 300 rules.
+          Rules arrive turned off, without tokens.
+        </p>
       </div>
     </div>
   );
 }
+
+/** First run's Import rules file, where focus goes back to when there's no More. */
+export const FIRST_IMPORT = 'first-import';
 
 function Card({ icon, children }: { icon: IconName; children: ReactNode }) {
   return (

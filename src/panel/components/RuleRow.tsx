@@ -1,11 +1,12 @@
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import { RowStatus } from '@/components/ui/row-status';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/shared/lib/utils';
 import type { Rule } from '@/shared/types';
 import type { Unused } from '../utils/recovery';
-import { coverText, kindText } from '../utils/ruleText';
+import { coverText, kindText, noToken } from '../utils/ruleText';
 import { nameOf } from '../utils/sheet';
 
 interface RuleRowProps {
@@ -16,6 +17,8 @@ interface RuleRowProps {
   onCopyToken: () => void;
   /** Opens Add with this rule's kind and secret, for another site. */
   onDuplicate: () => void;
+  /** Opens Edit to give a rule its token, and turn it on. */
+  onAddToken: () => void;
   /** Chrome refused this rule: every header stopped until it's fixed. */
   refused?: boolean;
   /** Why the rule isn't used: made by a later release, or left out for a line break in its token. */
@@ -33,7 +36,9 @@ const UNUSED_LINES: Record<Unused, string> = {
  * One rule: its switch, its name, what it covers, and its token's kind and last 4 characters only (a Basic
  * rule's user, never its password). More actions opens Edit, Copy token, Duplicate for another site and
  * Delete below the row. A rule made by a later release has no switch, since there's nothing to switch, and
- * only Copy token and Delete: an edit here couldn't keep what that release stored.
+ * only Copy token and Delete: an edit here couldn't keep what that release stored. A rule that's off with
+ * no token yet, as an imported one arrives, has Add token in the switch's place: a switch that opened the
+ * sheet would change context on input (WCAG 3.2.2). One already on keeps its switch, to turn it off.
  */
 export function RuleRow({
   rule,
@@ -42,6 +47,7 @@ export function RuleRow({
   onDelete,
   onCopyToken,
   onDuplicate,
+  onAddToken,
   refused,
   unused,
 }: RuleRowProps) {
@@ -49,6 +55,8 @@ export function RuleRow({
   const actionsId = useId();
   const lineId = useId();
   const newer = unused === 'newer';
+  const tokenless = !newer && noToken(rule);
+  const addToken = tokenless && !rule.enabled;
   /** An action closes the actions it was chosen from. */
   const choose = (action: () => void) => () => {
     setActionsOpen(false);
@@ -65,13 +73,27 @@ export function RuleRow({
           <span className="flex w-[52px] shrink-0 justify-center text-on-surface-variant">
             <Icon name="upgrade" />
           </span>
+        ) : addToken ? (
+          <Button
+            variant="outline"
+            aria-label={`Add token to ${name}`}
+            className="h-8 w-[52px] shrink-0 border-outline px-0"
+            onClick={onAddToken}
+          >
+            <Icon name="key" />
+          </Button>
         ) : (
-          <Switch aria-label={`Use ${name}`} checked={rule.enabled} onCheckedChange={onToggle} />
+          <Switch
+            id={switchIdOf(rule)}
+            aria-label={`Use ${name}`}
+            checked={rule.enabled}
+            onCheckedChange={onToggle}
+          />
         )}
         <div
           className={cn(
             'flex min-w-0 flex-1 flex-col gap-0.5',
-            (!rule.enabled || newer) && 'text-on-surface-variant',
+            ((!rule.enabled && !addToken) || newer) && 'text-on-surface-variant',
           )}
         >
           <span className="truncate font-semibold">{name}</span>
@@ -86,22 +108,23 @@ export function RuleRow({
             <span className="text-xs text-on-surface-variant">Also when a page of it opens</span>
           ) : null}
           {refused ? (
-            <span className="flex items-center gap-1 text-xs text-error">
-              <Icon name="error" size={16} />
+            <RowStatus tone="error" icon="error">
               Chrome refused this rule
-            </span>
+            </RowStatus>
           ) : null}
           {unused ? (
-            <span
+            <RowStatus
               id={lineId}
-              className={cn(
-                'flex gap-1 text-xs leading-[1.4]',
-                newer ? 'text-on-surface-variant' : 'text-error',
-              )}
+              tone={newer ? 'neutral' : 'error'}
+              {...(newer ? {} : { icon: 'warning' as const })}
             >
-              {newer ? null : <Icon name="warning" size={16} className="shrink-0" />}
               {UNUSED_LINES[unused]}
-            </span>
+            </RowStatus>
+          ) : null}
+          {tokenless ? (
+            <RowStatus tone="neutral" icon="key_off">
+              No token yet
+            </RowStatus>
           ) : null}
         </div>
         <Button
@@ -117,30 +140,66 @@ export function RuleRow({
         </Button>
       </div>
       {actionsOpen ? (
-        <div id={actionsId} className="flex flex-wrap gap-1 pb-2 pl-[76px]">
-          {newer ? null : (
-            <Button variant="link" size="sm" onClick={choose(onEdit)}>
-              <Icon name="edit" />
-              Edit
-            </Button>
-          )}
-          <Button variant="link" size="sm" onClick={choose(onCopyToken)}>
-            <Icon name="content_copy" />
-            Copy token
-          </Button>
-          {newer ? null : (
-            <Button variant="link" size="sm" onClick={choose(onDuplicate)}>
-              <Icon name="add" />
-              Duplicate for another site
-            </Button>
-          )}
-          <Button variant="destructive" size="sm" onClick={choose(onDelete)}>
-            <Icon name="delete" />
-            Delete
-          </Button>
-        </div>
+        <RowActions
+          id={actionsId}
+          newer={newer}
+          tokenless={tokenless}
+          onEdit={choose(onEdit)}
+          onCopyToken={choose(onCopyToken)}
+          onDuplicate={choose(onDuplicate)}
+          onDelete={choose(onDelete)}
+        />
       ) : null}
     </li>
+  );
+}
+
+/**
+ * A row's actions, under it. A later release's rule has only Copy token and Delete; a rule with no token
+ * has nothing to copy.
+ */
+export function RowActions({
+  id,
+  newer,
+  tokenless,
+  onEdit,
+  onCopyToken,
+  onDuplicate,
+  onDelete,
+}: {
+  id: string;
+  newer: boolean;
+  tokenless: boolean;
+  onEdit: () => void;
+  onCopyToken: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div id={id} className="flex flex-wrap gap-1 pb-2 pl-[76px]">
+      {newer ? null : (
+        <Button variant="link" size="sm" onClick={onEdit}>
+          <Icon name="edit" />
+          Edit
+        </Button>
+      )}
+      {tokenless ? null : (
+        <Button variant="link" size="sm" onClick={onCopyToken}>
+          <Icon name="content_copy" />
+          Copy token
+        </Button>
+      )}
+      {newer ? null : (
+        <Button variant="link" size="sm" onClick={onDuplicate}>
+          <Icon name="add" />
+          Duplicate for another site
+        </Button>
+      )}
+      <Button variant="destructive" size="sm" onClick={onDelete}>
+        <Icon name="delete" />
+        Delete
+      </Button>
+    </div>
   );
 }
 
@@ -167,3 +226,6 @@ export function DeletedRow({ rule, onUndo }: { rule: Rule; onUndo: () => void })
 
 /** A row's element id, for Show them to scroll to. */
 export const rowIdOf = (rule: Rule): string => `rule-${rule.id}`;
+
+/** A row's switch, for focus to go to once Add token has turned the rule on. */
+export const switchIdOf = (rule: Rule): string => `use-${rule.id}`;

@@ -4,7 +4,7 @@ import type { Rule } from '@/shared/types';
 import { ChromeRefused, FirstRun, LineBreaks } from './Notices';
 
 const firstRun = (syncing: boolean) =>
-  renderToStaticMarkup(<FirstRun syncing={syncing} onAddRule={() => {}} />);
+  renderToStaticMarkup(<FirstRun syncing={syncing} onAddRule={() => {}} onImport={() => {}} />);
 
 describe('FirstRun', () => {
   // Every new install sees this line until rules arrive from 0.1.x, so it must not promise that v2's own

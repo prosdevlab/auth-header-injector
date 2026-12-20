@@ -344,6 +344,16 @@ describe('sheetReducer', () => {
     expect(editing.draft.token).toBe('saved-secret-9f2c');
   });
 
+  it('opens from Add token with the secret to type, set to turn the rule on as it saves', () => {
+    const imported = stored('a', { token: '', enabled: false });
+    expect(openSheet(imported, undefined, true)).toMatchObject({
+      replacing: true,
+      draft: { enabled: true, token: '' },
+    });
+    // Edit leaves a rule as it was: off stays off.
+    expect(openSheet(imported).draft.enabled).toBe(false);
+  });
+
   it('clears a failed save on any edit, and keeps what was typed when a save fails', () => {
     const failed = run(
       editing,

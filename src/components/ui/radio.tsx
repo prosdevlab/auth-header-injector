@@ -38,7 +38,7 @@ export function RadioGroup<T extends string>({
     <fieldset className="flex flex-col">
       <legend className="sr-only">{label}</legend>
       {options.map((option) => (
-        <label key={option.value} className="flex min-h-10 cursor-pointer items-center gap-3">
+        <label key={option.value} className="group flex min-h-10 cursor-pointer items-center gap-3">
           <input
             type="radio"
             name={name}
@@ -55,7 +55,8 @@ export function RadioGroup<T extends string>({
               'after:size-2.5 after:scale-0 after:rounded-full after:bg-primary after:transition-transform',
               'peer-checked:border-primary peer-checked:after:scale-100',
               'before:absolute before:-inset-2.5 before:rounded-full before:bg-on-surface before:opacity-0 before:transition-opacity',
-              'hover:before:opacity-8 peer-hover:before:opacity-8 peer-focus-visible:before:opacity-12',
+              // Hover and press anywhere on the label, the words included: 8% and 12%, as `state-layer`.
+              'group-hover:before:opacity-8 peer-focus-visible:before:opacity-12 group-active:before:opacity-12',
               'peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-focus-visible:outline',
             )}
           />
@@ -108,6 +109,8 @@ export function ButtonGroup<T extends string>({
                   : 'rounded-md',
               'peer-checked:rounded-full peer-checked:border-transparent peer-checked:bg-primary peer-checked:font-semibold peer-checked:text-on-primary',
               'peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-focus-visible:outline peer-focus-visible:before:opacity-12',
+              // Pressed by Space on the input too, not only by the pointer on the segment.
+              'peer-active:before:opacity-12',
             )}
           >
             {option.label}

@@ -40,9 +40,10 @@ same checks CI runs.
   Chrome does, held to Chrome by `tests/e2e/filters.spec.ts`.
 - `src/panel/`: the side panel (React). This is the UI users see. `stores/` holds what it follows from Chrome,
   `utils/` its pure functions. `components/RuleSheet.tsx` adds and edits a rule, `components/ThisPage.tsx`
-  shows what Chrome applied on the tab; what each shows is worked out in `utils/sheet.ts` and
-  `utils/thisPage.ts`.
-- `src/components/ui/`: shadcn components, `<Icon>`, and our own text field, radios, sheet and notice. `src/shared/`: types and styles; `styles/tokens.css` holds
+  shows what Chrome applied on the tab, and `components/Transfer.tsx` holds import and export behind More;
+  what each shows is worked out in `utils/sheet.ts`, `utils/thisPage.ts` and `utils/transfer.ts`.
+- `src/components/ui/`: shadcn components, `<Icon>`, and our own text field, radios, sheet, notice, row status
+  line and file button. `src/shared/`: types and styles; `styles/tokens.css` holds
   every colour.
 - `tests/setup.ts`: the Chrome API mocks for unit tests. `tests/e2e/`: the end-to-end tests.
 - `docs/`: redirects only. The docs site that GitHub Pages served from here moved to

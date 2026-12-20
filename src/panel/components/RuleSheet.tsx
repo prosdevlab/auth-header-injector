@@ -52,6 +52,10 @@ interface RuleSheetProps {
   onCopy?: (secret: string) => void;
   /** Deletes the rule being edited. Rejects as `onSave` does. */
   onDelete?: () => Promise<void>;
+  /** Opened from a row's Add token: says why, starts at the first empty field, and turns the rule on. */
+  addToken?: boolean;
+  /** Puts focus somewhere of the owner's choosing as the sheet goes, if it wants to. */
+  onCloseFocus?: (event: Event) => void;
 }
 
 const KINDS: { value: AuthScheme; label: string }[] = [
@@ -81,9 +85,11 @@ export function RuleSheet({
   onClose,
   onCopy,
   onDelete,
+  addToken = false,
+  onCloseFocus,
 }: RuleSheetProps) {
   const [state, dispatch] = useReducer(sheetReducer, [rule, copyOf] as const, ([r, c]) =>
-    openSheet(r, c),
+    openSheet(r, c, addToken),
   );
   const { draft, tried, saving, failure, replacing } = state;
   const [showToken, setShowToken] = useState(false);
@@ -169,10 +175,17 @@ export function RuleSheet({
     <Sheet
       title={rule ? `Edit ${nameOf(rule)}` : 'Add rule'}
       onClose={onClose}
+      {...(onCloseFocus ? { onCloseFocus } : {})}
       onOpenFocus={(event) => {
         event.preventDefault();
+        // Opened to add a token: straight to the first empty field, a Basic rule's username first.
+        const empty = addToken
+          ? draft.scheme === 'Basic' && draft.username.trim() === ''
+            ? 'sheet-username'
+            : 'sheet-token'
+          : undefined;
         // Opened to fix a token's line break: straight to the fix.
-        const fix = document.getElementById('sheet-remove-break');
+        const fix = document.getElementById(empty ?? 'sheet-remove-break');
         (fix ?? document.getElementById(draft.advanced ? 'sheet-filter' : 'sheet-site'))?.focus();
       }}
       footer={
@@ -182,7 +195,7 @@ export function RuleSheet({
             Cancel
           </Button>
           <Button id="sheet-save" type="submit" form="rule-sheet" disabled={saving}>
-            {rule ? 'Save' : 'Save rule'}
+            {addToken && draft.enabled ? 'Save and turn on' : rule ? 'Save' : 'Save rule'}
           </Button>
           {/* Last in reading order, drawn on its own line above Cancel and Save. */}
           {onDelete ? (
@@ -203,6 +216,13 @@ export function RuleSheet({
     >
       <form id="rule-sheet" noValidate onSubmit={save} className="flex flex-col gap-[18px] p-4">
         {failure && 'banner' in failure ? <SaveBanner failure={failure} /> : null}
+
+        {addToken ? (
+          <p className="flex gap-2.5 rounded-lg bg-surface-container p-3 leading-normal text-on-surface-variant">
+            <Icon name="info" className="text-on-surface" />
+            Add your token to use this rule. It came from a file, so it had none.
+          </p>
+        ) : null}
 
         {rule ? (
           <div className="flex items-center gap-3">
