@@ -28,7 +28,7 @@ same checks CI runs.
 
 - `src/manifest.json`: the manifest. The side panel is the only interface it ships.
 - `src/background/`: the service worker. `index.ts` wires it up and answers the panel's messages
-  (`GET_RULES`; one change each, typed in `changes.ts`: `ADD_RULE`, `UPDATE_RULE`, `DELETE_RULE`,
+  (`GET_RULES`; one change each, typed in `changes.ts`: `ADD_RULE`, `UPDATE_RULE`, `SWITCH_RULE` (a row's switch: only `enabled`), `DELETE_RULE`,
   `RESTORE_RULE` (Undo: the rule exactly as it was, at its place), `REORDER`; `IMPORT_RULES` (a rules file's
   rules, off and without tokens) and `UNDO_IMPORT` (those still without a token); `DISMISS_WHATS_NEW`; `GET_ENABLED`,
   `SET_ENABLED`, `GET_STATUS`; `GET_MATCHED` for "This page"). The modules take the Chrome APIs

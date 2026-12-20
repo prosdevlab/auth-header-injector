@@ -14,7 +14,8 @@ interface UseAuthRulesReturn {
    * worker's reason, or none if it didn't answer.
    */
   saveRule: (rule: RuleInput, tie: TieAnswer | undefined) => Promise<void>;
-  updateRule: (id: string, updates: Partial<RuleInput>) => Promise<void>;
+  /** Turns a rule on or off: only that, applied by the worker to the rule as stored. */
+  switchRule: (id: string, enabled: boolean) => Promise<void>;
   deleteRule: (id: string) => Promise<void>;
   /** Deletes a rule from the sheet. Rejects with `SaveFailed`, as `saveRule` does. */
   removeRule: (id: string) => Promise<void>;
@@ -31,11 +32,7 @@ export function useAuthRules(): UseAuthRulesReturn {
     rules,
     loading: state.status === 'loading',
     error: state.status === 'error' ? state.error : null,
-    updateRule: async (id, updates) => {
-      const rule = rules.find((r) => r.id === id);
-      if (!rule) return;
-      await sendRuleChange({ type: 'UPDATE_RULE', data: { ...rule, ...updates } });
-    },
+    switchRule: (id, enabled) => sendRuleChange({ type: 'SWITCH_RULE', data: { id, enabled } }),
     saveRule: async (rule, tie) => {
       const type = rules.some((r) => r.id === rule.id) ? 'UPDATE_RULE' : 'ADD_RULE';
       await failsAsSave(sendRuleChange({ type, data: rule, ...(tie ? { tie } : {}) }));

@@ -38,6 +38,11 @@ export interface TieAnswer {
 export type RuleChange =
   | { type: 'ADD_RULE'; data: RuleInput; tie?: TieAnswer }
   | { type: 'UPDATE_RULE'; data: RuleInput; tie?: TieAnswer }
+  /**
+   * A row's switch: only whether the rule is on, applied to the rule as stored, so a window that hasn't yet
+   * seen another's edit can't write its old copy back.
+   */
+  | { type: 'SWITCH_RULE'; data: { id: string; enabled: boolean } }
   | { type: 'DELETE_RULE'; data: { id: string } }
   /** Undo for a delete: the rule as it was stored, back at its place in the list. */
   | { type: 'RESTORE_RULE'; data: { rule: Rule; index: number } }
@@ -115,6 +120,15 @@ function apply(stored: Rule[], change: RuleChange, next: number, now: number): C
       if (!before) return { error: GONE };
       if (!readable(before)) return { error: NEWER };
       const rule = toStored(change.data, before, now);
+      if ('error' in rule) return rule;
+      const [given, after] = withPageIds(rule, next);
+      return { rules: stored.map((r) => (r === before ? given : r)), nextChromeId: after };
+    }
+    case 'SWITCH_RULE': {
+      const before = stored.find((rule) => rule.id === change.data.id);
+      if (!before) return { error: GONE };
+      if (!readable(before)) return { error: NEWER };
+      const rule = toStored({ ...before, enabled: change.data.enabled }, before, now);
       if ('error' in rule) return rule;
       const [given, after] = withPageIds(rule, next);
       return { rules: stored.map((r) => (r === before ? given : r)), nextChromeId: after };
@@ -286,7 +300,7 @@ export function regexRefusal(reason: string | undefined): string {
  */
 function regexOf(change: RuleChange, rules: Rule[]): string | undefined {
   const id =
-    change.type === 'ADD_RULE' || change.type === 'UPDATE_RULE'
+    change.type === 'ADD_RULE' || change.type === 'UPDATE_RULE' || change.type === 'SWITCH_RULE'
       ? change.data.id
       : change.type === 'RESTORE_RULE'
         ? change.data.rule.id
