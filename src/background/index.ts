@@ -7,7 +7,7 @@
 
 import { STORAGE_KEYS, STORAGE_KEYS_V2 } from '@/shared/types';
 import { createApply, type RebuildResult } from './apply';
-import { type RuleChange, saveChange } from './changes';
+import { type RuleChange, saveChange, saveImport, undoImport } from './changes';
 import { matchedOn } from './matched';
 import { forgetStats, getEnabled, getRules, migrate, setEnabled } from './storage';
 import { keepTileInStep } from './toolbar';
@@ -144,6 +144,31 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           // A save succeeds even if Chrome refuses the rules: then none apply, and the error is stored.
           await applyOrLog();
           sendResponse({ success: true, data: saved.rules });
+          break;
+        }
+
+        // A rules file: its rules added, off and without tokens, in one write. The reply says what came in.
+        case 'IMPORT_RULES': {
+          const imported = await serial(() =>
+            saveImport(local, message.data.text as string, (regex) =>
+              chrome.declarativeNetRequest.isRegexSupported({ regex }),
+            ),
+          );
+          if (!imported.saved) {
+            sendResponse({ success: false, error: imported.reason }); // nothing changed
+            break;
+          }
+          await applyOrLog();
+          const { saved: _, ...data } = imported;
+          sendResponse({ success: true, data });
+          break;
+        }
+
+        // Undo for an import: the given rules that still have no token go, in one write.
+        case 'UNDO_IMPORT': {
+          const undone = await serial(() => undoImport(local, message.data.ids as string[]));
+          await applyOrLog();
+          sendResponse({ success: true, data: undone });
           break;
         }
 

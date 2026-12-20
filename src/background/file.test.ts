@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Rule } from '@/shared/types';
-import { FILE_VERSION, FORMAT, fileName, toFile } from './file';
+import { FILE_VERSION, FORMAT, fileName, MAX_FILE_BYTES, readFile, toFile } from './file';
 
 const SECRET = 'sk-planted-secret-7f3a';
 const USER = 'planted-username-91c2';
@@ -167,5 +167,137 @@ describe("the README's example", () => {
       }),
     ]);
     expect(example).toBe(text);
+  });
+});
+
+describe('readFile', () => {
+  const file = (rules: unknown[], extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ format: FORMAT, version: 1, rules, ...extra });
+  const rule = (extra: Record<string, unknown> = {}) => ({
+    site: 'api.example.com',
+    exact: false,
+    scheme: 'Bearer',
+    needs: 1,
+    ...extra,
+  });
+  const entries = (text: string) => {
+    const read = readFile(text);
+    if ('error' in read) throw new Error(read.error);
+    return read.entries;
+  };
+  const skipOf = (extra: Record<string, unknown>) => entries(file([rule(extra)]))[0];
+
+  it('reads what export writes', () => {
+    const { text } = toFile([
+      stored({ label: 'Staging', path: '/v1', exact: true }),
+      stored({ site: '', filter: '||example.com/x', scheme: 'Raw', header: 'X-API-Key' }),
+      stored({ site: 'pages.example.com', pageLoads: true, scheme: 'Basic', username: USER }),
+    ]);
+    expect(entries(text)).toEqual([
+      {
+        rule: {
+          site: 'api.example.com',
+          path: '/v1',
+          exact: true,
+          scheme: 'Bearer',
+          label: 'Staging',
+        },
+        where: 'api.example.com/v1',
+      },
+      {
+        rule: { site: '', filter: '||example.com/x', scheme: 'Raw', header: 'X-API-Key' },
+        where: '||example.com/x',
+      },
+      {
+        rule: { site: 'pages.example.com', scheme: 'Basic', pageLoads: true },
+        where: 'pages.example.com',
+      },
+    ]);
+  });
+
+  it.each([
+    ['not JSON', '{"format": ', "This isn't an Auth HI! rules file."],
+    [
+      'another format',
+      JSON.stringify({ format: 'modheader', version: 1, rules: [] }),
+      "isn't an Auth HI!",
+    ],
+    ['no format', JSON.stringify({ version: 1, rules: [] }), "isn't an Auth HI!"],
+    ['an array', '[]', "isn't an Auth HI!"],
+    [
+      'a newer version',
+      JSON.stringify({ format: FORMAT, version: 2, rules: [] }),
+      'newer Auth HI!',
+    ],
+    [
+      'a version that is text',
+      JSON.stringify({ format: FORMAT, version: '1', rules: [] }),
+      "isn't",
+    ],
+    [
+      'rules that are not a list',
+      JSON.stringify({ format: FORMAT, version: 1, rules: {} }),
+      "isn't",
+    ],
+  ])('refuses %s', (_, text, reason) => {
+    expect(readFile(text)).toEqual({ error: expect.stringContaining(reason) });
+  });
+
+  it('reads a file of exactly 1 MB and refuses one byte more, counting UTF-8 bytes', () => {
+    const base = file([rule()]);
+    const pad = (bytes: number) => `${base}${' '.repeat(bytes - base.length)}`;
+    expect(readFile(pad(MAX_FILE_BYTES))).toHaveProperty('entries');
+    expect(readFile(pad(MAX_FILE_BYTES + 1))).toEqual({ error: expect.stringContaining('1 MB') });
+    // é is two bytes: half a million of them in a label is 1 MB and more.
+    expect(readFile(file([rule({ label: 'é'.repeat(500_000) })]))).toHaveProperty('error');
+  });
+
+  it('skips a rule from a newer release, before reading its fields', () => {
+    expect(skipOf({ needs: 3, scheme: 'Cookie', exact: 'sometimes' })).toEqual({
+      skip: expect.stringContaining('newer Auth HI!'),
+      where: 'api.example.com',
+    });
+  });
+
+  it.each([
+    ['no needs', { needs: undefined }, 'needs'],
+    ['needs that is text', { needs: '1' }, 'needs'],
+    ['no exact', { exact: undefined }, 'exact'],
+    ['exact that is text', { exact: 'true' }, 'exact'],
+    ['a site that is a number', { site: 42 }, 'site'],
+    ['no site', { site: undefined }, 'site'],
+    ['a path that is not text', { path: ['/v1'] }, 'path'],
+    ['an unknown scheme', { scheme: 'Digest' }, 'scheme'],
+    ['page loads that are not true', { pageLoads: 'yes' }, 'pageLoads'],
+    ['a Bearer rule naming a header', { header: 'X-API-Key' }, 'Custom'],
+    ['both a site and a filter', { filter: '||example.com/x' }, 'both'],
+    ['an exact filter', { site: '', filter: '||example.com/x', exact: true }, 'plain site'],
+    ['an exact *. site', { site: '*.example.com', exact: true }, 'plain site'],
+  ])('skips a rule with %s, and names why', (_, extra, reason) => {
+    expect(skipOf(extra)).toEqual({
+      skip: expect.stringContaining(reason),
+      where: expect.any(String),
+    });
+  });
+
+  it('skips what is not a rule, and names it by its place', () => {
+    expect(entries(file(['api.example.com', null]))).toEqual([
+      { skip: "It isn't a rule.", where: 'Rule 1' },
+      { skip: "It isn't a rule.", where: 'Rule 2' },
+    ]);
+  });
+
+  it('ignores fields it does not know, so a later file imports its rules without them', () => {
+    const later = file([rule({ groups: ['work'], token: SECRET, enabled: true })], {
+      groups: [{ id: 'work' }],
+    });
+    expect(entries(later)).toEqual([
+      { rule: { site: 'api.example.com', scheme: 'Bearer' }, where: 'api.example.com' },
+    ]);
+  });
+
+  it('keeps going past a skipped rule', () => {
+    const read = entries(file([rule({ scheme: 'Digest' }), rule({ site: 'b.example.com' })]));
+    expect(read.map((entry) => 'rule' in entry)).toEqual([false, true]);
   });
 });
