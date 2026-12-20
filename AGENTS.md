@@ -32,7 +32,8 @@ same checks CI runs.
   `RESTORE_RULE` (Undo: the rule exactly as it was, at its place), `REORDER`; `DISMISS_WHATS_NEW`; `GET_ENABLED`,
   `SET_ENABLED`, `GET_STATUS`; `GET_MATCHED` for "This page"). The modules take the Chrome APIs
   they use as arguments: `storage.ts` (storage and the copy from sync), `changes.ts` (one change applied to the
-  stored rules), `rules.ts` (pure: Chrome rules, priorities, ties), `apply.ts` (rebuilds Chrome's rules) and `matched.ts` (the rules Chrome applied on a
+  stored rules), `rules.ts` (pure: Chrome rules, priorities, ties), `apply.ts` (rebuilds Chrome's rules), `file.ts` (pure: the rules file export writes, never a token
+  or username; the panel calls it) and `matched.ts` (the rules Chrome applied on a
   tab, from `getMatchedRules`: one call per message, since only a gesture's first call escapes Chrome's
   quota). `utils/` holds pure functions; `utils/filters.ts` checks a filter and matches it to an address as
   Chrome does, held to Chrome by `tests/e2e/filters.spec.ts`.
