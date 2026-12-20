@@ -574,3 +574,50 @@ describe('page loads', () => {
     expect(changed).toEqual({ error: expect.stringContaining('changed meanwhile') });
   });
 });
+
+describe("a row's switch (SWITCH_RULE)", () => {
+  const sw = (id: string, enabled: boolean): RuleChange => ({
+    type: 'SWITCH_RULE',
+    data: { id, enabled },
+  });
+
+  // Two panel windows: one saves a new token, the other still shows the old copy and is switched off. The
+  // switch carries only whether the rule is on, so the new token is kept.
+  it('keeps a token saved since the window switching it last saw the rule', () => {
+    const stored = [storedRule('a', 1, { token: 'newer-token', label: 'API', order: 3 })];
+    const [rule] = rulesAfter(stored, sw('a', false), 9, 60);
+    expect(rule).toEqual({ ...stored[0], enabled: false, updatedAt: 60 });
+
+    // An old copy sent whole, as the switch did before, would write the old token back.
+    const old = { ...input('a'), token: 'older-token', label: 'API' };
+    expect(
+      rulesAfter(stored, { type: 'UPDATE_RULE', data: { ...old, enabled: false } })[0]?.token,
+    ).toBe('older-token');
+  });
+
+  it('turns a rule on as an edit would, refusing one with no token', () => {
+    const off = [storedRule('a', 1, { enabled: false })];
+    expect(rulesAfter(off, sw('a', true))[0]?.enabled).toBe(true);
+    const empty = [storedRule('a', 1, { enabled: false, token: '' })];
+    expect(changeRules(empty, sw('a', true), 9, 1)).toEqual({ error: 'Enter a token.' });
+  });
+
+  it("refuses a rule that's gone or from a later release", () => {
+    expect(changeRules([], sw('a', false), 9, 1)).toEqual({
+      error: expect.stringContaining('no longer exists'),
+    });
+    const later = [storedRule('a', 1, { needs: READER + 1 })];
+    expect(changeRules(later, sw('a', false), 9, 1)).toEqual({
+      error: expect.stringContaining('newer Auth HI!'),
+    });
+  });
+
+  it('asks Chrome about an exact site it turns on', async () => {
+    const local = fakeLocal();
+    await setRules(local, [storedRule('a', 1, { site: 'a.com', exact: true, enabled: false })], 2);
+    const refuses = vi.fn(async () => ({ isSupported: false, reason: 'syntaxError' }));
+    const result = await saveChange(local, sw('a', true), refuses, 7);
+    expect(refuses).toHaveBeenCalled();
+    expect(result).toEqual({ saved: false, reason: "Chrome can't use this rule's address." });
+  });
+});

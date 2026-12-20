@@ -65,7 +65,7 @@ export function App() {
     rules,
     loading: rulesLoading,
     saveRule,
-    updateRule,
+    switchRule,
     deleteRule,
     removeRule,
     restoreRule,
@@ -220,7 +220,7 @@ export function App() {
   };
 
   const turnOff = (rule: Rule) =>
-    void updateRule(rule.id, { enabled: false }).catch(() =>
+    void switchRule(rule.id, false).catch(() =>
       announce(`Couldn't turn off ${rule.label || 'the rule'}`),
     );
 
@@ -329,7 +329,7 @@ export function App() {
                 }
                 onUndoDelete={(rule) => void undo(rule)}
                 onToggleRule={(id, enabled) =>
-                  void updateRule(id, { enabled }).catch((error: unknown) =>
+                  void switchRule(id, enabled).catch((error: unknown) =>
                     announce(String(error instanceof Error ? error.message : error)),
                   )
                 }

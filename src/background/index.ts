@@ -129,6 +129,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         // One change each: added, edited, deleted or reordered. The reply carries every rule.
         case 'ADD_RULE':
         case 'UPDATE_RULE':
+        case 'SWITCH_RULE':
         case 'DELETE_RULE':
         case 'RESTORE_RULE':
         case 'REORDER': {
