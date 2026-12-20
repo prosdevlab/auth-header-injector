@@ -151,7 +151,10 @@ describe('fileName', () => {
 
 describe("the README's example", () => {
   it('is what export writes for that rule', () => {
-    const readme = readFileSync(join(import.meta.dirname, '../../README.md'), 'utf8');
+    const readme = readFileSync(join(import.meta.dirname, '../../README.md'), 'utf8').replace(
+      /\r\n/g,
+      '\n',
+    );
     const example = readme.split('## The rules file')[1]?.match(/```json\n([\s\S]*?)```/)?.[1];
     const { text } = toFile([
       stored({
