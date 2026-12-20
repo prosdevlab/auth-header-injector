@@ -10,6 +10,7 @@ import {
   chromeIdsOf,
   conditionOf,
   headerValue,
+  needsOf,
   overLimit,
   readable,
   urlFilterOf,
@@ -185,8 +186,7 @@ function toStored(
     ...(kept.pageChromeIds === undefined ? {} : { pageChromeIds: kept.pageChromeIds }),
     ...unknownOf(kept),
   };
-  // Only a rule that sets a header 2.0 can't name, or applies when a page opens, needs 2.1 to read it.
-  const needs = rule.header !== undefined || rule.pageLoads === true ? 2 : undefined;
+  const needs = needsOf(rule);
   if (needs !== undefined) rule.needs = needs;
   if (rule.filter === undefined && rule.site === '') return { error: 'Enter a site.' };
   // Only a rule that's on goes to Chrome: one Chrome refuses can still be turned off, and kept to fix.

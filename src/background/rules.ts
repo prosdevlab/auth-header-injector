@@ -49,6 +49,14 @@ export function readable(rule: Pick<Rule, 'needs'>): boolean {
 }
 
 /**
+ * The reader a rule needs, from what it uses: only a rule that sets a header 2.0 can't name, or applies when
+ * a page opens, needs 2.1 to read it. None means 1.
+ */
+export function needsOf(rule: Pick<Rule, 'header' | 'pageLoads'>): number | undefined {
+  return rule.header !== undefined || rule.pageLoads === true ? 2 : undefined;
+}
+
+/**
  * Whether the rule's header value holds a line break or NUL, which Chrome refuses, and with it every
  * rule at once. A Basic password is safe: it goes in base64.
  */

@@ -117,6 +117,47 @@ Custom sends `Authorization` unless you name another header, such as `X-API-Key`
 the sheet says why. A site that needs two headers takes two Custom rules: for Cloudflare Access, one sends
 `CF-Access-Client-Id` and the other `CF-Access-Client-Secret`, and both are sent.
 
+## The rules file
+
+Export saves your rules to a JSON file, and import reads one back, on another computer or a teammate's (both
+arrive in 2.2). The file names where each rule goes and how: **it never holds a token or a Basic user name**,
+so imported rules arrive turned off, waiting for yours. A secret you typed into a rule's name, path or filter
+goes with it, so check those before sharing.
+
+```json
+{
+  "format": "auth-hi-rules",
+  "version": 1,
+  "rules": [
+    {
+      "site": "api.example.com",
+      "path": "/v1",
+      "exact": false,
+      "scheme": "Raw",
+      "header": "X-API-Key",
+      "label": "Staging API",
+      "needs": 2
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `format`, `version` | Always `"auth-hi-rules"` and `1`. A file with another version is refused. |
+| `site` | The host, such as `api.example.com` or `*.example.com`. Empty when the rule uses `filter`. |
+| `path` | Optional. The path the rule covers, such as `/v1`. |
+| `filter` | Optional. A URL filter written by hand (**Advanced**), in place of `site` and `path`. |
+| `exact` | Required. `true` covers the site only; `false` covers its subdomains too. |
+| `scheme` | `"Bearer"`, `"Basic"` or `"Raw"` (Custom). |
+| `header` | Optional, Custom only. The header to send in place of `Authorization`. |
+| `pageLoads` | Optional. `true` also adds the header when a page opens. |
+| `label` | Optional. The rule's name. |
+| `needs` | Required. Which Auth HI! can use the rule: `2` (2.1 or later) if it uses `header` or `pageLoads`, otherwise `1`. |
+
+A reader ignores fields it doesn't know, and skips a rule whose `needs` is higher than it can read, saying
+so. Rules made by a newer Auth HI! than the one exporting are left out of the file, and export says how many.
+
 ## Privacy and permissions
 
 Rules and tokens are stored in Chrome's local storage, on this computer. They don't sync to your other
