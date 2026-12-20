@@ -156,3 +156,34 @@ test('a token with a line break is left out, the others still apply, and Remove 
   await expect(panel.getByText('Adding headers with 2 of 2 rules')).toBeVisible();
   await panel.close();
 });
+
+// Material 3's state layer: 8% over a control while it's hovered, 12% while it's pressed, on the label's
+// words as on the control itself.
+test('the checkbox, the round radios and the kind of token show hover and press', async ({
+  extension,
+}) => {
+  const panel = await extension.openPanel();
+  await panel.getByRole('button', { name: 'Add your first rule' }).click();
+  const sheet = panel.getByRole('dialog');
+  const layer = (text: string, drawn: string) =>
+    sheet.getByText(text, { exact: true }).evaluate((words, selector) => {
+      const label = words.closest('label') as HTMLElement;
+      const box = label.querySelector(selector) as HTMLElement;
+      return Number(getComputedStyle(box, '::before').opacity);
+    }, drawn);
+
+  for (const [text, drawn] of [
+    ['Also when a page of it opens', 'span[aria-hidden="true"]'],
+    ['This site and its subdomains', 'span[aria-hidden="true"]'],
+    ['Basic', 'span'],
+  ] as const) {
+    expect(await layer(text, drawn), `${text} at rest`).toBe(0);
+    await sheet.getByText(text, { exact: true }).hover();
+    await expect.poll(() => layer(text, drawn), `${text} hovered`).toBeCloseTo(0.08);
+    await panel.mouse.down();
+    await expect.poll(() => layer(text, drawn), `${text} pressed`).toBeCloseTo(0.12);
+    await panel.mouse.up();
+    await panel.mouse.move(0, 0);
+  }
+  await panel.close();
+});

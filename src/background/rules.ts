@@ -104,6 +104,13 @@ export function urlFilterOf(rule: Rule): string {
 /** What Chrome matches a rule's requests against: a `urlFilter`, or for an exact site a `regexFilter`. */
 export type Condition = { urlFilter: string } | { regexFilter: string };
 
+/**
+ * A rule with nothing to send yet: a Basic rule without a username, or another without a token. An imported
+ * rule arrives so. A Basic password may be empty, so it doesn't count: a rule given only a username is set up.
+ */
+export const noToken = (rule: Pick<Rule, 'scheme' | 'token' | 'username'>): boolean =>
+  rule.scheme === 'Basic' ? (rule.username ?? '').trim() === '' : rule.token.trim() === '';
+
 /** Whether a rule names one host only, not its subdomains. Only a site rule can. */
 export function isExact(rule: Pick<Rule, 'site' | 'filter' | 'exact'>): boolean {
   return rule.exact === true && rule.filter === undefined && !rule.site.startsWith('*');

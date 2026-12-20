@@ -1,4 +1,4 @@
-import { isExact } from '@/background/rules';
+import { isExact, noToken } from '@/background/rules';
 import type { AuthScheme, Rule } from '@/shared/types';
 
 /** How the panel names each kind of token. Raw is stored as Raw and shown as "Custom". */
@@ -59,9 +59,16 @@ export function coverText(rule: Rule): string {
   return isExact(rule) ? where : `${where} and its subdomains`;
 }
 
-/** A rule's kind of token, as its row says it: a Basic rule by its user, never its password. */
+export { noToken };
+
+/**
+ * A rule's kind of token, as its row says it: a Basic rule by its user, never its password. A rule with no
+ * token yet says only its kind, or the header a Custom rule names.
+ */
 export function kindText(rule: Rule): string {
+  const header = rule.scheme === 'Raw' ? rule.header : undefined;
+  if (noToken(rule)) return header ?? SCHEME_NAMES[rule.scheme];
   return rule.scheme === 'Basic'
     ? `Basic, user ${rule.username ?? ''}`
-    : tokenSummary(rule.scheme, rule.token, rule.scheme === 'Raw' ? rule.header : undefined);
+    : tokenSummary(rule.scheme, rule.token, header);
 }

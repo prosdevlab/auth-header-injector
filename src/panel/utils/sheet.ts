@@ -576,10 +576,15 @@ export type SheetAction =
 
 /**
  * The sheet as it opens: a new rule, a copy of `copyOf` for another site (its kind and secret, the site
- * empty), or the rule being edited with its secret kept back.
+ * empty), or the rule being edited with its secret kept back. Opened from Add token, the rule is set to
+ * turn on as it saves.
  */
-export const openSheet = (rule?: Rule, copyOf?: Rule): SheetState => ({
-  draft: rule ? toDraft(rule) : copyOf ? duplicateDraft(copyOf) : newDraft(),
+export const openSheet = (rule?: Rule, copyOf?: Rule, addToken = false): SheetState => ({
+  draft: rule
+    ? { ...toDraft(rule), ...(addToken ? { enabled: true } : {}) }
+    : copyOf
+      ? duplicateDraft(copyOf)
+      : newDraft(),
   tried: false,
   saving: false,
   failure: null,

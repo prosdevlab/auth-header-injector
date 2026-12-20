@@ -79,7 +79,14 @@ export type FileInput = Pick<
 /** One rule of a file: one this release can import, or why it's skipped. `where` names it. */
 export type FileEntry = { rule: FileInput; where: string } | { skip: string; where: string };
 
-const NOT_OURS = "This isn't an Auth HI! rules file.";
+/**
+ * Why a whole file is refused. Each one's first line is the heading the panel shows, the second what to
+ * do. A rule skipped for its own reason is one line.
+ */
+const NOT_OURS = "This isn't an Auth HI! rules file.\nChoose a file Auth HI! exported.";
+const NEWER_FILE = 'Made by a newer Auth HI!\nUpdate Auth HI!, then import it again.';
+export const TOO_BIG =
+  "This file is over 1 MB.\nAn Auth HI! rules file is far smaller: check it's the right one.";
 const NEWER = 'Made by a newer Auth HI!: update to import it.';
 const SCHEMES: AuthScheme[] = ['Bearer', 'Basic', 'Raw'];
 
@@ -145,7 +152,7 @@ function readRule(raw: unknown): FileInput | string {
  */
 export function readFile(text: string): { entries: FileEntry[] } | { error: string } {
   if (new TextEncoder().encode(text).length > MAX_FILE_BYTES) {
-    return { error: 'This file is over 1 MB, more than a rules file can be.' };
+    return { error: TOO_BIG };
   }
   let file: unknown;
   try {
@@ -156,7 +163,8 @@ export function readFile(text: string): { entries: FileEntry[] } | { error: stri
   if (!isObject(file) || file.format !== FORMAT) return { error: NOT_OURS };
   if (file.version !== FILE_VERSION) {
     return {
-      error: typeof file.version === 'number' && file.version > FILE_VERSION ? NEWER : NOT_OURS,
+      error:
+        typeof file.version === 'number' && file.version > FILE_VERSION ? NEWER_FILE : NOT_OURS,
     };
   }
   if (!Array.isArray(file.rules)) return { error: NOT_OURS };

@@ -14,6 +14,7 @@ import {
   isExact,
   MAX_RULES,
   needsOf,
+  noToken,
   overLimit,
   readable,
   urlFilterOf,
@@ -319,7 +320,8 @@ export async function saveChange(
 /** What an import did: the rules it added, and the ones it left out, named by where they go. */
 export interface ImportResult {
   added: string[];
-  duplicates: string[];
+  /** Each by where it goes and the header it sets, as a person tells two rules apart. */
+  duplicates: { where: string; header: string }[];
   skipped: { where: string; reason: string }[];
 }
 
@@ -339,20 +341,22 @@ function placeOf(rule: Pick<Rule, 'site' | 'path' | 'filter' | 'header' | 'exact
   ]);
 }
 
-/** "1 more fits", "3 more fit", "no more fit". */
-function moreFit(count: number): string {
-  if (count <= 0) return 'no more fit';
-  return count === 1 ? '1 more fits' : `${count} more fit`;
-}
-
 /**
  * Why an import can't be saved: it would leave more than 300 rules, on or off, so repeated imports of rules
- * that arrive off can't grow storage without end. Counted on the rules that would be added.
+ * that arrive off can't grow storage without end. Counted on the rules that would be added. Its first line
+ * is the heading the panel shows, the second what to do.
  */
 export function overImportLimit(stored: number, added: number): string | undefined {
   if (stored + added <= MAX_RULES) return undefined;
+  const room = MAX_RULES - stored;
+  const fit =
+    room <= 0
+      ? 'No more rules fit.'
+      : room === 1
+        ? 'Only 1 more rule fits.'
+        : `Only ${room} more rules fit.`;
   const rules = added === 1 ? 'rule' : 'rules';
-  return `This file has ${added} new ${rules}; ${moreFit(MAX_RULES - stored)} (${MAX_RULES} at most).`;
+  return `${fit}\nThis file has ${added} new ${rules}, and Auth HI! keeps ${MAX_RULES} at most, on or off. Delete some first.`;
 }
 
 /**
@@ -374,7 +378,7 @@ export function importRules(
   const here = new Map<string, number>();
   for (const rule of stored) here.set(placeOf(rule), (here.get(placeOf(rule)) ?? 0) + 1);
   const added: Rule[] = [];
-  const duplicates: string[] = [];
+  const duplicates: ImportResult['duplicates'] = [];
   const skipped: ImportResult['skipped'] = [];
   let counter = next;
   for (const entry of entries) {
@@ -391,7 +395,7 @@ export function importRules(
     const left = here.get(placeOf(rule)) ?? 0;
     if (left > 0) {
       here.set(placeOf(rule), left - 1);
-      duplicates.push(entry.where);
+      duplicates.push({ where: entry.where, header: rule.header ?? AUTHORIZATION });
       continue;
     }
     const [given, after] = withPageIds(rule, counter + 1);
@@ -447,8 +451,9 @@ export async function saveImport(
 }
 
 /**
- * Undo for an import: removes the given rules that still have no token, in one write. A rule given a
- * token since, here or in another window, is kept; one already gone is neither. Run it inside the
+ * Undo for an import: removes the given rules that still have no token (`noToken`: a Basic rule, no
+ * username), in one write. A rule given one since, here or in another window, is kept; one already gone is
+ * neither. Run it inside the
  * worker's queue, so it sees every token saved before it.
  */
 export async function undoImport(
@@ -458,8 +463,8 @@ export async function undoImport(
   const given = new Set(ids);
   const stored = await getRules(local);
   const ours = stored.filter((rule) => given.has(rule.id));
-  const removed = ours.filter((rule) => rule.token === '').map((rule) => rule.id);
-  const kept = ours.filter((rule) => rule.token !== '').map((rule) => rule.id);
+  const removed = ours.filter(noToken).map((rule) => rule.id);
+  const kept = ours.filter((rule) => !noToken(rule)).map((rule) => rule.id);
   const gone = new Set(removed);
   const rules = stored.filter((rule) => !gone.has(rule.id));
   if (removed.length > 0) await setRules(local, rules);

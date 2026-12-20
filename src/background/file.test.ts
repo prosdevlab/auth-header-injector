@@ -243,6 +243,25 @@ describe('readFile', () => {
     expect(readFile(text)).toEqual({ error: expect.stringContaining(reason) });
   });
 
+  it('words a refused file as a heading and what to do, for the panel', () => {
+    const lines = (text: string) => {
+      const read = readFile(text);
+      return 'error' in read ? read.error.split('\n') : [];
+    };
+    expect(lines('[]')).toEqual([
+      "This isn't an Auth HI! rules file.",
+      'Choose a file Auth HI! exported.',
+    ]);
+    expect(lines(JSON.stringify({ format: FORMAT, version: 2, rules: [] }))).toEqual([
+      'Made by a newer Auth HI!',
+      'Update Auth HI!, then import it again.',
+    ]);
+    expect(lines(' '.repeat(MAX_FILE_BYTES + 1))).toEqual([
+      'This file is over 1 MB.',
+      "An Auth HI! rules file is far smaller: check it's the right one.",
+    ]);
+  });
+
   it('reads a file of exactly 1 MB and refuses one byte more, counting UTF-8 bytes', () => {
     const base = file([rule()]);
     const pad = (bytes: number) => `${base}${' '.repeat(bytes - base.length)}`;

@@ -145,7 +145,7 @@ describe('importRules', () => {
     it('lists a rule already here, and adds nothing for it', () => {
       const here = [storedRule('a', 1, { site: 'api.example.com', path: '/v1' })];
       const result = imported(here, [entry({ path: '/v1' }), entry({ path: '/v2' })]);
-      expect(result.duplicates).toEqual(['api.example.com/v1']);
+      expect(result.duplicates).toMatchObject([{ where: 'api.example.com/v1' }]);
       expect(result.added).toEqual(['new-2']);
     });
 
@@ -156,13 +156,13 @@ describe('importRules', () => {
       const one = [storedRule('a', 1, { site: 'api.example.com' })];
       expect(imported(one, twins)).toMatchObject({
         added: ['new-2'],
-        duplicates: ['api.example.com'],
+        duplicates: [{ where: 'api.example.com' }],
       });
 
       const both = [...one, storedRule('b', 2, { site: 'api.example.com', label: 'B' })];
       expect(imported(both, twins)).toMatchObject({
         added: [],
-        duplicates: ['api.example.com', 'api.example.com'],
+        duplicates: [{ where: 'api.example.com' }, { where: 'api.example.com' }],
       });
     });
 
@@ -174,12 +174,16 @@ describe('importRules', () => {
       });
 
       const exact = [storedRule('a', 1, { site: 'api.example.com', exact: true })];
-      expect(imported(exact, [entry({ exact: true })]).duplicates).toEqual(['api.example.com']);
+      expect(imported(exact, [entry({ exact: true })]).duplicates).toMatchObject([
+        { where: 'api.example.com' },
+      ]);
     });
 
     it("doesn't compare page loads: a rule that differs only in them is already here", () => {
       const here = [storedRule('a', 1, { site: 'api.example.com' })];
-      expect(imported(here, [entry({ pageLoads: true })]).duplicates).toEqual(['api.example.com']);
+      expect(imported(here, [entry({ pageLoads: true })]).duplicates).toMatchObject([
+        { where: 'api.example.com' },
+      ]);
     });
 
     it('compares header names without case, and none as Authorization', () => {
@@ -197,7 +201,11 @@ describe('importRules', () => {
         entry({ site: 'b.example.com', scheme: 'Raw', header: 'authorization' }),
         entry({ scheme: 'Raw', header: 'X-Other' }),
       ]);
-      expect(result.duplicates).toEqual(['api.example.com', 'b.example.com']);
+      // Named with the header it sets, so the summary can tell two rules at one site apart.
+      expect(result.duplicates).toEqual([
+        { where: 'api.example.com', header: 'x-api-key' },
+        { where: 'b.example.com', header: 'Authorization' },
+      ]);
       expect(result.added).toHaveLength(1);
     });
 
@@ -206,7 +214,7 @@ describe('importRules', () => {
         [storedRule('a', 1, { site: 'api.example.com' })],
         [entry({ site: 'API.Example.com' })],
       );
-      expect(result.duplicates).toEqual(['API.Example.com']);
+      expect(result.duplicates).toMatchObject([{ where: 'API.Example.com' }]);
     });
 
     it('tells filter rules apart by their filter, though every one has an empty site', () => {
@@ -219,7 +227,7 @@ describe('importRules', () => {
 
     it('meets a rule from a newer release by its place too', () => {
       const newer = storedRule('n', 1, { site: 'api.example.com', needs: 3 });
-      expect(imported([newer], [entry()]).duplicates).toEqual(['api.example.com']);
+      expect(imported([newer], [entry()]).duplicates).toMatchObject([{ where: 'api.example.com' }]);
     });
   });
 
@@ -237,8 +245,13 @@ describe('300 rules in all, on or off', () => {
   const fileOfSites = (...sites: string[]) => fileOf(sites.map((site) => ({ site })));
 
   it('says how many fit', () => {
-    expect(overImportLimit(299, 2)).toBe('This file has 2 new rules; 1 more fits (300 at most).');
-    expect(overImportLimit(300, 1)).toBe('This file has 1 new rule; no more fit (300 at most).');
+    expect(overImportLimit(299, 2)).toBe(
+      'Only 1 more rule fits.\nThis file has 2 new rules, and Auth HI! keeps 300 at most, on or off. Delete some first.',
+    );
+    expect(overImportLimit(300, 1)).toBe(
+      'No more rules fit.\nThis file has 1 new rule, and Auth HI! keeps 300 at most, on or off. Delete some first.',
+    );
+    expect(overImportLimit(290, 24)?.split('\n')[0]).toBe('Only 10 more rules fit.');
     expect(overImportLimit(295, 3)).toBeUndefined();
     expect(overImportLimit(299, 1)).toBeUndefined();
   });
@@ -250,7 +263,10 @@ describe('300 rules in all, on or off', () => {
       fileOfSites('a.example.com', 'b.example.com'),
       supported,
     );
-    expect(result).toEqual({ saved: false, reason: expect.stringContaining('1 more fits') });
+    expect(result).toEqual({
+      saved: false,
+      reason: expect.stringContaining('Only 1 more rule fits.'),
+    });
     expect(local.set).not.toHaveBeenCalled();
   });
 
@@ -263,7 +279,11 @@ describe('300 rules in all, on or off', () => {
       99,
       ids(),
     );
-    expect(result).toMatchObject({ saved: true, added: ['new-1'], duplicates: ['r0.com'] });
+    expect(result).toMatchObject({
+      saved: true,
+      added: ['new-1'],
+      duplicates: [{ where: 'r0.com' }],
+    });
     expect(local.data.rules_v2).toHaveLength(300);
   });
 
@@ -304,7 +324,7 @@ describe('saveImport', () => {
       saved: true,
       rules: local.data.rules_v2,
       added: ['new-1'],
-      duplicates: ['a.com'],
+      duplicates: [{ where: 'a.com', header: 'Authorization' }],
       skipped: [{ where: 'x.com', reason: expect.stringContaining('scheme') }],
     });
   });
@@ -317,7 +337,7 @@ describe('saveImport', () => {
     expect(again).toMatchObject({
       saved: true,
       added: [],
-      duplicates: ['api.example.com', 'api.example.com'],
+      duplicates: [{ where: 'api.example.com' }, { where: 'api.example.com' }],
     });
     expect(local.data.rules_v2).toHaveLength(2);
   });
@@ -327,11 +347,11 @@ describe('saveImport', () => {
     expect(await saveImport(local, fileOf([{ site: 'a.com' }]), supported)).toMatchObject({
       saved: true,
       added: [],
-      duplicates: ['a.com'],
+      duplicates: [{ where: 'a.com' }],
     });
     expect(await saveImport(local, '{}', supported)).toEqual({
       saved: false,
-      reason: "This isn't an Auth HI! rules file.",
+      reason: "This isn't an Auth HI! rules file.\nChoose a file Auth HI! exported.",
     });
     expect(local.set).not.toHaveBeenCalled();
   });
@@ -376,7 +396,11 @@ describe('saveImport', () => {
       serial(() => saveChange(local, add, supported)),
       serial(() => saveImport(local, fileOf([{ site: 'api.example.com' }]), supported)),
     ]);
-    expect(result).toMatchObject({ saved: true, added: [], duplicates: ['api.example.com'] });
+    expect(result).toMatchObject({
+      saved: true,
+      added: [],
+      duplicates: [{ where: 'api.example.com' }],
+    });
   });
 });
 
@@ -398,6 +422,17 @@ describe('undoImport', () => {
     const result = await undoImport(local, ['n1', 'n2']);
     expect(result).toMatchObject({ removed: ['n1'], kept: ['n2'] });
     expect((local.data.rules_v2 as Rule[]).map((r) => r.id)).toEqual(['n2']);
+  });
+
+  // A Basic password may be empty, so a username is what sets the rule up: one turned on with only a
+  // username, an API key as the username for instance, is kept.
+  it('keeps a Basic rule given its username, its password empty, and removes one without', async () => {
+    const local = holding([
+      imp('n1', { scheme: 'Basic', username: 'api-key-as-user', enabled: true }),
+      imp('n2', { scheme: 'Basic' }),
+    ]);
+    const result = await undoImport(local, ['n1', 'n2']);
+    expect(result).toMatchObject({ removed: ['n2'], kept: ['n1'] });
   });
 
   it('ignores one already deleted', async () => {

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Rule } from '@/shared/types';
-import { RuleRow } from './RuleRow';
+import { RowActions, RuleRow } from './RuleRow';
 
 const token = 'ghp_SECRETabcdefghijkl9f2c';
 const rule: Rule = {
@@ -26,6 +26,7 @@ const html = (r: Rule, unused?: 'newer' | 'skipped') =>
       onDelete={noop}
       onCopyToken={noop}
       onDuplicate={noop}
+      onAddToken={noop}
     />,
   );
 
@@ -63,7 +64,7 @@ describe('a rule this version does not use', () => {
     const out = html(rule, 'newer').replaceAll('&#x27;', "'");
     expect(out).not.toContain('role="switch"');
     expect(out).toContain("Made by a newer Auth HI!, so it isn't used here.");
-    const id = /<span id="([^"]+)"[^>]*>Made by a newer/.exec(out)?.[1];
+    const id = /<span id="([^"]+)"[^>]*><span>Made by a newer/.exec(out)?.[1];
     expect(out).toContain(`aria-describedby="${id}"`);
   });
 
@@ -73,5 +74,80 @@ describe('a rule this version does not use', () => {
     expect(out).toContain(
       "Its token has a line break, so it isn't sent. Edit it to fix the token.",
     );
+  });
+});
+
+describe('a rule with no token yet, as an import brings it', () => {
+  const imported: Rule = { ...rule, token: '', enabled: false, label: 'Staging v1' };
+
+  it("has Add token in the switch's place, named for the rule, and says so", () => {
+    const out = html(imported);
+    expect(out).not.toContain('role="switch"');
+    expect(out).toContain('aria-label="Add token to Staging v1"');
+    expect(out).toContain('No token yet');
+    // Only its kind: nothing to show the end of.
+    expect(out).toContain('>Bearer<');
+    expect(out).not.toContain('short token');
+  });
+
+  it('asks a Basic rule for its username too, but not one that has it with an empty password', () => {
+    const basic: Rule = { ...imported, scheme: 'Basic' };
+    expect(html(basic)).toContain('aria-label="Add token to Staging v1"');
+    expect(html(basic)).toContain('>Basic<');
+    const user = html({ ...basic, username: 'dev' });
+    expect(user).toContain('role="switch"');
+    expect(user).not.toContain('No token yet');
+  });
+
+  it('names a Custom rule by its header', () => {
+    expect(html({ ...imported, scheme: 'Raw', header: 'X-API-Key' })).toContain('>X-API-Key<');
+  });
+
+  it('keeps the switch of a rule already on with no token, so it can be turned off', () => {
+    const out = html({ ...imported, enabled: true });
+    expect(out).toContain('role="switch"');
+    expect(out).not.toContain('Add token');
+    expect(out).toContain('No token yet');
+  });
+
+  it('keeps the switch for a rule with a token', () => {
+    expect(html(rule)).not.toContain('Add token');
+    expect(html(rule)).not.toContain('No token yet');
+  });
+});
+
+describe('RowActions', () => {
+  const actions = (newer: boolean, tokenless: boolean) =>
+    renderToStaticMarkup(
+      <RowActions
+        id="a"
+        newer={newer}
+        tokenless={tokenless}
+        onEdit={noop}
+        onCopyToken={noop}
+        onDuplicate={noop}
+        onDelete={noop}
+      />,
+    );
+
+  it('offers every action for a rule with a token', () => {
+    const out = actions(false, false);
+    for (const name of ['Edit', 'Copy token', 'Duplicate for another site', 'Delete']) {
+      expect(out).toContain(name);
+    }
+  });
+
+  it('hides Copy token when there is nothing to copy', () => {
+    const out = actions(false, true);
+    expect(out).not.toContain('Copy token');
+    expect(out).toContain('Edit');
+    expect(out).toContain('Duplicate for another site');
+  });
+
+  it("offers only Copy token and Delete for a later release's rule", () => {
+    const out = actions(true, false);
+    expect(out).not.toContain('Edit');
+    expect(out).not.toContain('Duplicate');
+    expect(out).toContain('Copy token');
   });
 });
