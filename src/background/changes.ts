@@ -4,12 +4,15 @@
  */
 
 import type { AuthScheme, Rule } from '../shared/types';
-import { headerProblem, sameHeader } from './headers';
+import { type FileEntry, readFile } from './file';
+import { AUTHORIZATION, headerProblem, sameHeader } from './headers';
 import {
   badValue,
   chromeIdsOf,
   conditionOf,
   headerValue,
+  isExact,
+  MAX_RULES,
   needsOf,
   overLimit,
   readable,
@@ -46,6 +49,7 @@ const GONE = 'This rule no longer exists. Reopen the panel to see the current ru
 const MOVED = 'The rules changed meanwhile. Reopen the panel to see the current rules.';
 const NEWER = 'Made by a newer Auth HI!: this version can delete it, not change it.';
 const LINE_BREAK = 'This token has a line break in it. Paste it again on one line.';
+const NO_TOKEN = 'Enter a token.';
 
 /** The fields this release knows. Any other field of a stored rule is a later release's, and kept. */
 const KNOWN = new Set<string>([
@@ -157,12 +161,15 @@ function toStored(
   input: RuleInput,
   kept: Pick<Rule, 'chromeId' | 'createdAt' | 'order'> & Partial<Rule>,
   now: number,
+  imported = false,
 ): Rule | { error: string } {
   if (typeof input.id !== 'string' || input.id === '') return { error: 'A rule needs an id.' };
   if (!SCHEMES.includes(input.scheme)) return { error: 'Choose a kind of token.' };
   if (typeof input.token !== 'string') return { error: 'Enter a token.' };
   const basic = input.scheme === 'Basic';
-  if (basic && !input.username) return { error: 'Enter a username.' };
+  // Only a rule that's on sends its username: an imported Basic rule has none yet (the file never holds
+  // one, and the sheet asks for it with the token), and Undo for its delete must put it back as it was.
+  if (basic && !input.username && input.enabled !== false) return { error: 'Enter a username.' };
   const rule: Rule = {
     id: input.id,
     chromeId: kept.chromeId,
@@ -172,7 +179,7 @@ function toStored(
       : { site: input.site ?? '', ...(input.path ? { path: input.path } : {}) }),
     scheme: input.scheme,
     token: input.token,
-    ...(basic ? { username: input.username } : {}),
+    ...(basic && input.username ? { username: input.username } : {}),
     ...(input.exact === true && input.filter === undefined && !input.site?.startsWith('*')
       ? { exact: true as const }
       : {}),
@@ -189,18 +196,35 @@ function toStored(
   const needs = needsOf(rule);
   if (needs !== undefined) rule.needs = needs;
   if (rule.filter === undefined && rule.site === '') return { error: 'Enter a site.' };
+  // An imported rule arrives off, but is checked as if on: turning it on later shouldn't be refused.
+  if (imported) {
+    const refused = checkRule(rule);
+    return refused ? { error: refused } : rule;
+  }
   // Only a rule that's on goes to Chrome: one Chrome refuses can still be turned off, and kept to fix.
   if (!rule.enabled) return rule;
+  // A rule on with no token would replace the site's own header with an empty one. Refused only as a step
+  // into that state, so a rule already stored that way can still be edited and turned off. A Basic rule is
+  // checked by its username: its password may be empty.
+  const wasOnEmpty = kept.enabled === true && (kept.token ?? '').trim() === '';
+  if (!basic && rule.token.trim() === '' && !wasOnEmpty) return { error: NO_TOKEN };
   // Only a new or changed value: an edit that keeps a stored one saves, and the rule stays left out.
   const same =
     kept.scheme !== undefined &&
     kept.token !== undefined &&
     headerValue(kept as Rule) === headerValue(rule);
   if (badValue(rule) && !same) return { error: LINE_BREAK };
-  const nameRefused = rule.header === undefined ? undefined : headerProblem(rule.header);
-  if (nameRefused) return { error: nameRefused };
-  const refused = checkFilter(urlFilterOf(rule));
+  const refused = checkRule(rule);
   return refused ? { error: refused } : rule;
+}
+
+/**
+ * Why Chrome would refuse the rule, apart from its token: its header's name, or its filter. One refused
+ * rule stops them all, so a save checks a rule that's on, and an import checks every rule.
+ */
+function checkRule(rule: Rule): string | undefined {
+  const nameRefused = rule.header === undefined ? undefined : headerProblem(rule.header);
+  return nameRefused ?? checkFilter(urlFilterOf(rule));
 }
 
 /**
@@ -290,4 +314,154 @@ export async function saveChange(
   }
   await setRules(local, changed.rules, changed.nextChromeId);
   return { saved: true, rules: changed.rules };
+}
+
+/** What an import did: the rules it added, and the ones it left out, named by where they go. */
+export interface ImportResult {
+  added: string[];
+  duplicates: string[];
+  skipped: { where: string; reason: string }[];
+}
+
+/**
+ * Where a rule goes and the header it sets: two rules alike in these are duplicates. A host is compared
+ * without case (RFC 9110 4.2.3), a path with it; an exact site differs from one that covers subdomains,
+ * as `samePlace` has it for ties; a header name without case, none being `Authorization`. Page loads
+ * aren't compared: a rule that differs only in them is the same rule with a setting changed.
+ */
+function placeOf(rule: Pick<Rule, 'site' | 'path' | 'filter' | 'header' | 'exact'>): string {
+  return JSON.stringify([
+    rule.site.toLowerCase(),
+    rule.path ?? null,
+    rule.filter ?? null,
+    isExact(rule),
+    (rule.header ?? AUTHORIZATION).toLowerCase(),
+  ]);
+}
+
+/** "1 more fits", "3 more fit", "no more fit". */
+function moreFit(count: number): string {
+  if (count <= 0) return 'no more fit';
+  return count === 1 ? '1 more fits' : `${count} more fit`;
+}
+
+/**
+ * Why an import can't be saved: it would leave more than 300 rules, on or off, so repeated imports of rules
+ * that arrive off can't grow storage without end. Counted on the rules that would be added.
+ */
+export function overImportLimit(stored: number, added: number): string | undefined {
+  if (stored + added <= MAX_RULES) return undefined;
+  const rules = added === 1 ? 'rule' : 'rules';
+  return `This file has ${added} new ${rules}; ${moreFit(MAX_RULES - stored)} (${MAX_RULES} at most).`;
+}
+
+/**
+ * The stored rules with a file's rules added after them, at time `now`. Each rule is checked as a save
+ * checks it, without the token and username, on or off; one that fails is skipped with its reason, and one
+ * already here is a duplicate, each stored rule matching one file rule. Added rules are off, with no token,
+ * and each gets an id from `newId` and the next chromeIds. The 300-rule limit is
+ * `overImportLimit`'s, checked once Chrome has answered for each exact site.
+ */
+export function importRules(
+  stored: Rule[],
+  entries: FileEntry[],
+  next: number,
+  now: number,
+  newId: () => string,
+): ImportResult & { rules: Rule[]; nextChromeId: number } {
+  // Each stored rule meets at most one file rule at its place, so a second rule there on purpose (a tie a
+  // person ordered) comes back from its export, and importing the same file again adds nothing.
+  const here = new Map<string, number>();
+  for (const rule of stored) here.set(placeOf(rule), (here.get(placeOf(rule)) ?? 0) + 1);
+  const added: Rule[] = [];
+  const duplicates: string[] = [];
+  const skipped: ImportResult['skipped'] = [];
+  let counter = next;
+  for (const entry of entries) {
+    if ('skip' in entry) {
+      skipped.push({ where: entry.where, reason: entry.skip });
+      continue;
+    }
+    const input: RuleInput = { ...entry.rule, id: newId(), token: '', enabled: false };
+    const rule = toStored(input, { chromeId: counter, createdAt: now }, now, true);
+    if ('error' in rule) {
+      skipped.push({ where: entry.where, reason: rule.error });
+      continue;
+    }
+    const left = here.get(placeOf(rule)) ?? 0;
+    if (left > 0) {
+      here.set(placeOf(rule), left - 1);
+      duplicates.push(entry.where);
+      continue;
+    }
+    const [given, after] = withPageIds(rule, counter + 1);
+    added.push(given);
+    counter = after;
+  }
+  return {
+    rules: [...stored, ...added],
+    nextChromeId: counter,
+    added: added.map((rule) => rule.id),
+    duplicates,
+    skipped,
+  };
+}
+
+/**
+ * Imports a rules file's text: reads it, adds its rules, asks Chrome about each new exact site's regex,
+ * and writes the rules and the counter in one call. A rule Chrome refuses is skipped; a file refused whole,
+ * or one that would leave more than 300 rules, writes nothing. Run it inside the worker's queue, so it meets the rules as they are when it runs.
+ */
+export async function saveImport(
+  local: StorageArea,
+  text: string,
+  checkRegex: RegexCheck,
+  now = Date.now(),
+  newId: () => string = () => crypto.randomUUID(),
+): Promise<({ saved: true; rules: Rule[] } & ImportResult) | { saved: false; reason: string }> {
+  const file = readFile(text);
+  if ('error' in file) return { saved: false, reason: file.error };
+  const stored = await getRules(local);
+  const imported = importRules(stored, file.entries, await getNextChromeId(local), now, newId);
+
+  const refused = new Set<string>();
+  const skipped = [...imported.skipped];
+  for (const id of imported.added) {
+    const rule = imported.rules.find((r) => r.id === id) as Rule;
+    const condition = conditionOf(rule);
+    if (!('regexFilter' in condition) || condition.regexFilter === undefined) continue;
+    const { isSupported, reason } = await checkRegex(condition.regexFilter);
+    if (isSupported) continue;
+    refused.add(id);
+    skipped.push({
+      where: rule.filter ?? `${rule.site}${rule.path ?? ''}`,
+      reason: regexRefusal(reason),
+    });
+  }
+  const added = imported.added.filter((id) => !refused.has(id));
+  const tooMany = overImportLimit(stored.length, added.length);
+  if (tooMany) return { saved: false, reason: tooMany };
+  const rules = imported.rules.filter((rule) => !refused.has(rule.id));
+  if (added.length > 0) await setRules(local, rules, imported.nextChromeId);
+  return { saved: true, rules, added, duplicates: imported.duplicates, skipped };
+}
+
+/**
+ * Undo for an import: removes the given rules that still have no token, in one write. A rule given a
+ * token since, here or in another window, is kept; one already gone is neither. Run it inside the
+ * worker's queue, so it sees every token saved before it.
+ */
+export async function undoImport(
+  local: StorageArea,
+  ids: string[],
+): Promise<{ rules: Rule[]; removed: string[]; kept: string[] }> {
+  const given = new Set(ids);
+  const stored = await getRules(local);
+  const ours = stored.filter((rule) => given.has(rule.id));
+  const removed = ours.filter((rule) => rule.token === '').map((rule) => rule.id);
+  const kept = ours.filter((rule) => rule.token !== '').map((rule) => rule.id);
+  const gone = new Set(removed);
+  const rules = stored.filter((rule) => !gone.has(rule.id));
+  if (removed.length > 0) await setRules(local, rules);
+  return { rules, removed, kept };
 }

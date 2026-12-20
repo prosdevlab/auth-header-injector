@@ -3,7 +3,7 @@
  * token or a username. Pure: no Chrome calls, no storage; the panel calls it with the rules it holds.
  */
 
-import type { AuthScheme, Rule } from '../shared/types';
+import { type AuthScheme, READER, type Rule } from '../shared/types';
 import { isExact, needsOf, readable } from './rules';
 
 /** What marks a file as Auth HI!'s. */
@@ -65,4 +65,106 @@ export function toFile(rules: Rule[]): { text: string; left: number } {
 export function fileName(now: Date): string {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${FORMAT}-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}.json`;
+}
+
+/** The largest file import reads, in bytes of UTF-8. */
+export const MAX_FILE_BYTES = 1_000_000;
+
+/** A rule read from a file, before it's checked as a save checks it: no id, token or switch yet. */
+export type FileInput = Pick<
+  FileRule,
+  'site' | 'path' | 'filter' | 'scheme' | 'header' | 'pageLoads' | 'label'
+> & { exact?: true };
+
+/** One rule of a file: one this release can import, or why it's skipped. `where` names it. */
+export type FileEntry = { rule: FileInput; where: string } | { skip: string; where: string };
+
+const NOT_OURS = "This isn't an Auth HI! rules file.";
+const NEWER = 'Made by a newer Auth HI!: update to import it.';
+const SCHEMES: AuthScheme[] = ['Bearer', 'Basic', 'Raw'];
+
+/** Where a rule of the file goes, in words: its site and path, or its filter. */
+function whereOf(rule: Record<string, unknown>, index: number): string {
+  if (typeof rule.filter === 'string' && rule.filter !== '') return rule.filter;
+  if (typeof rule.site === 'string' && rule.site !== '') {
+    return typeof rule.path === 'string' ? `${rule.site}${rule.path}` : rule.site;
+  }
+  return `Rule ${index + 1}`;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Why a rule of the file can't be imported, or the rule itself. Fields it doesn't know are ignored. */
+function readRule(raw: unknown): FileInput | string {
+  if (!isObject(raw)) return "It isn't a rule.";
+  // First, before its fields: a later release's rule may hold fields this one reads differently.
+  if (typeof raw.needs !== 'number' || !Number.isInteger(raw.needs) || raw.needs < 1) {
+    return "It doesn't say which Auth HI! can use it (needs).";
+  }
+  if (raw.needs > READER) return NEWER;
+  if (typeof raw.exact !== 'boolean') {
+    return "It doesn't say whether it covers subdomains (exact).";
+  }
+  for (const key of ['site', 'path', 'filter', 'header', 'label'] as const) {
+    const value = raw[key];
+    if (value !== undefined && typeof value !== 'string') return `Its ${key} isn't text.`;
+  }
+  if (typeof raw.site !== 'string') return "It doesn't name a site.";
+  if (!SCHEMES.includes(raw.scheme as AuthScheme)) return 'Its kind of token (scheme) is unknown.';
+  if (raw.pageLoads !== undefined && raw.pageLoads !== true) {
+    return "Its page-load setting (pageLoads) isn't true.";
+  }
+  // Each would be dropped on saving, and the rule would cover more than the file says.
+  if (typeof raw.filter === 'string' && raw.site !== '')
+    return 'It names both a site and a filter.';
+  if (raw.exact && (raw.filter !== undefined || raw.site.startsWith('*'))) {
+    return 'Only a plain site can be exact, not a filter or a *. site.';
+  }
+  // Dropping the name would send the token as Authorization once someone adds one.
+  if (raw.header !== undefined && raw.scheme !== 'Raw')
+    return 'Only a Custom rule names its header.';
+  const text = (key: 'path' | 'filter' | 'header' | 'label') =>
+    typeof raw[key] === 'string' ? { [key]: raw[key] as string } : {};
+  return {
+    site: raw.site,
+    ...text('path'),
+    ...text('filter'),
+    ...(raw.exact ? { exact: true as const } : {}),
+    scheme: raw.scheme as AuthScheme,
+    ...text('header'),
+    ...(raw.pageLoads === true ? { pageLoads: true as const } : {}),
+    ...text('label'),
+  };
+}
+
+/**
+ * A rules file's entries, or why the whole file is refused: too big, not JSON, not Auth HI!'s, or a
+ * version this release can't read. A rule it can't import is an entry with the reason, so the rest still
+ * come in. `needs` is only read to skip a rule: a save works it out again.
+ */
+export function readFile(text: string): { entries: FileEntry[] } | { error: string } {
+  if (new TextEncoder().encode(text).length > MAX_FILE_BYTES) {
+    return { error: 'This file is over 1 MB, more than a rules file can be.' };
+  }
+  let file: unknown;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    return { error: NOT_OURS };
+  }
+  if (!isObject(file) || file.format !== FORMAT) return { error: NOT_OURS };
+  if (file.version !== FILE_VERSION) {
+    return {
+      error: typeof file.version === 'number' && file.version > FILE_VERSION ? NEWER : NOT_OURS,
+    };
+  }
+  if (!Array.isArray(file.rules)) return { error: NOT_OURS };
+  return {
+    entries: file.rules.map((raw: unknown, index) => {
+      const where = isObject(raw) ? whereOf(raw, index) : `Rule ${index + 1}`;
+      const rule = readRule(raw);
+      return typeof rule === 'string' ? { skip: rule, where } : { rule, where };
+    }),
+  };
 }

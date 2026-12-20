@@ -29,11 +29,12 @@ same checks CI runs.
 - `src/manifest.json`: the manifest. The side panel is the only interface it ships.
 - `src/background/`: the service worker. `index.ts` wires it up and answers the panel's messages
   (`GET_RULES`; one change each, typed in `changes.ts`: `ADD_RULE`, `UPDATE_RULE`, `DELETE_RULE`,
-  `RESTORE_RULE` (Undo: the rule exactly as it was, at its place), `REORDER`; `DISMISS_WHATS_NEW`; `GET_ENABLED`,
+  `RESTORE_RULE` (Undo: the rule exactly as it was, at its place), `REORDER`; `IMPORT_RULES` (a rules file's
+  rules, off and without tokens) and `UNDO_IMPORT` (those still without a token); `DISMISS_WHATS_NEW`; `GET_ENABLED`,
   `SET_ENABLED`, `GET_STATUS`; `GET_MATCHED` for "This page"). The modules take the Chrome APIs
   they use as arguments: `storage.ts` (storage and the copy from sync), `changes.ts` (one change applied to the
-  stored rules), `rules.ts` (pure: Chrome rules, priorities, ties), `apply.ts` (rebuilds Chrome's rules), `file.ts` (pure: the rules file export writes, never a token
-  or username; the panel calls it) and `matched.ts` (the rules Chrome applied on a
+  stored rules), `rules.ts` (pure: Chrome rules, priorities, ties), `apply.ts` (rebuilds Chrome's rules), `file.ts` (pure: the rules file export writes and import reads,
+  never a token or username) and `matched.ts` (the rules Chrome applied on a
   tab, from `getMatchedRules`: one call per message, since only a gesture's first call escapes Chrome's
   quota). `utils/` holds pure functions; `utils/filters.ts` checks a filter and matches it to an address as
   Chrome does, held to Chrome by `tests/e2e/filters.spec.ts`.
