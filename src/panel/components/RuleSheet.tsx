@@ -11,6 +11,7 @@ import { TextField } from '@/components/ui/text-field';
 import { cn } from '@/shared/lib/utils';
 import type { AuthScheme, Rule } from '@/shared/types';
 import { FILTERS_URL } from '../links';
+import { expiredText, expiryOf } from '../utils/expiry';
 import { lastFour } from '../utils/ruleText';
 import {
   answerTo,
@@ -97,6 +98,9 @@ export function RuleSheet({
 
   const change = (part: Partial<Draft>) => dispatch({ type: 'edit', part });
   const saved = rule && !replacing;
+  /** When the saved token expired, if it has: worked out as the sheet is drawn, never stored. */
+  const expiresAt = saved ? expiryOf(draft) : undefined;
+  const expiredAt = expiresAt !== undefined && expiresAt <= Date.now() ? expiresAt : undefined;
   const errors = tried ? errorsOf(draft, !saved) : {};
   /** A saved token Chrome can't send, for its line break: flagged, with the way to fix it. */
   const savedBreak = saved && draft.scheme !== 'Basic' ? breakIn(draft.token) : undefined;
@@ -421,6 +425,18 @@ export function RuleSheet({
               ) : null
             }
           />
+        ) : null}
+
+        {expiredAt !== undefined ? (
+          <div className="flex gap-2.5 rounded-lg bg-warning-container p-3 leading-normal">
+            <Icon name="warning" className="text-warning" />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <strong>{expiredText(expiredAt)}</strong>
+              <span className="text-on-surface-variant">
+                The site will likely refuse it. Replace it with a new one.
+              </span>
+            </div>
+          </div>
         ) : null}
 
         {draft.scheme === 'Basic' ? (

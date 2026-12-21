@@ -315,3 +315,39 @@ test("a header name Auth HI! won't send is refused on Save, at the field, with t
   await expect(panel.getByRole('dialog')).toBeVisible();
   await panel.close();
 });
+
+// An expired token is worked out from the token, in the panel: the rule still sends its header, its row
+// says "Expired", and its sheet says when, until the token is replaced.
+test('an expired token says so on its row and in its sheet, and still sends its header', async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  const origin = `http://${host}`;
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const jwt = (exp: number) => `${part({ alg: 'HS256' })}.${part({ exp })}.c2lnbmF0dXJl`;
+  const old = jwt(1_600_000_000); // September 2020
+  await extension.add({ ...rule('r', host, old), label: 'Staging API' });
+  await expect.poll(() => extension.header(origin)).toBe(`Bearer ${old}`);
+
+  const panel = await extension.openPanel();
+  await expect(panel.getByText('Expired', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Adding headers with 1 of 1 rule')).toBeVisible();
+
+  await panel.getByRole('button', { name: 'More actions for Staging API' }).click();
+  await panel.getByRole('button', { name: 'Edit' }).click();
+  const sheet = panel.getByRole('dialog', { name: 'Edit Staging API' });
+  await expect(sheet.getByText(/^This token expired on .*2020/)).toBeVisible();
+  await expect(
+    sheet.getByText('The site will likely refuse it. Replace it with a new one.'),
+  ).toBeVisible();
+
+  await sheet.getByRole('button', { name: 'Replace' }).click();
+  await expect(sheet.getByText(/^This token expired on/)).toHaveCount(0);
+  const fresh = jwt(4_102_444_800); // 2100
+  await sheet.getByRole('textbox', { name: 'Token', exact: true }).fill(fresh);
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => extension.header(origin)).toBe(`Bearer ${fresh}`);
+  await expect(panel.getByText('Expired', { exact: true })).toHaveCount(0);
+  await panel.close();
+});
