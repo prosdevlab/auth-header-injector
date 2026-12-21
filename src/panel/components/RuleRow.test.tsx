@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Rule } from '@/shared/types';
 import { RowActions, RuleRow } from './RuleRow';
 
@@ -149,5 +149,34 @@ describe('RowActions', () => {
     expect(out).not.toContain('Edit');
     expect(out).not.toContain('Duplicate');
     expect(out).toContain('Copy token');
+  });
+});
+
+describe('a rule whose token has expired', () => {
+  const exp = 1_766_066_520; // seconds
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const jwt = `${part({ alg: 'HS256' })}.${part({ exp })}.c2lnbmF0dXJl`;
+  const at = (ms: number) => vi.useFakeTimers({ now: ms, toFake: ['Date'] });
+  afterEach(() => vi.useRealTimers());
+
+  it('says "Expired", in the warning tone, once exp has passed', () => {
+    at(exp * 1000 + 1000);
+    expect(html({ ...rule, token: jwt })).toMatch(/text-warning[^>]*>.*<span>Expired<\/span>/);
+  });
+
+  it('says nothing a second before exp', () => {
+    at(exp * 1000 - 1000);
+    expect(html({ ...rule, token: jwt })).not.toContain('Expired');
+  });
+
+  it('says nothing for a token that is not a JWT, or a Basic password', () => {
+    at(exp * 1000 + 1000);
+    expect(html(rule)).not.toContain('Expired');
+    expect(html({ ...rule, scheme: 'Basic', username: 'me', token: jwt })).not.toContain('Expired');
+  });
+
+  it("leaves a newer release's rule to its own line", () => {
+    at(exp * 1000 + 1000);
+    expect(html({ ...rule, token: jwt }, 'newer')).not.toContain('Expired');
   });
 });
