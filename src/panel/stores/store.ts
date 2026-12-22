@@ -6,9 +6,7 @@
 import { useSyncExternalStore } from 'react';
 
 export type Loadable<T> =
-  | { status: 'loading' }
-  | { status: 'ready'; value: T }
-  | { status: 'error'; error: string };
+  { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; error: string };
 
 /** Where a store's data comes from. */
 export interface Source<T> {
