@@ -61,8 +61,7 @@ export interface Imported {
 
 /** The summary card: the import as it came in, or after Undo, with the names of the rules it kept. */
 export type ImportCard =
-  | ({ step: 'added' } & Imported)
-  | { step: 'undone'; removed: number; kept: string[] };
+  ({ step: 'added' } & Imported) | { step: 'undone'; removed: number; kept: string[] };
 
 /** What the card says and offers, worked out from the rules as they are now. */
 export interface Summary {
