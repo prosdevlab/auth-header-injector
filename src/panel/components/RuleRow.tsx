@@ -5,7 +5,7 @@ import { RowStatus } from '@/components/ui/row-status';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/shared/lib/utils';
 import type { Rule } from '@/shared/types';
-import { expired } from '../utils/expiry';
+import { expiresText, expiryOf } from '../utils/expiry';
 import type { Unused } from '../utils/recovery';
 import { coverText, kindText, noToken } from '../utils/ruleText';
 import { nameOf } from '../utils/sheet';
@@ -59,7 +59,8 @@ export function RuleRow({
   const tokenless = !newer && noToken(rule);
   const addToken = tokenless && !rule.enabled;
   // Worked out from the token each time the row is drawn: nothing is stored.
-  const stale = !newer && !tokenless && expired(rule, Date.now());
+  const expiresAt = newer || tokenless ? undefined : expiryOf(rule);
+  const stale = expiresAt !== undefined && expiresAt <= Date.now();
   /** An action closes the actions it was chosen from. */
   const choose = (action: () => void) => () => {
     setActionsOpen(false);
@@ -124,11 +125,15 @@ export function RuleRow({
               {UNUSED_LINES[unused]}
             </RowStatus>
           ) : null}
-          {stale ? (
+          {expiresAt === undefined ? null : stale ? (
             <RowStatus tone="warning" icon="warning">
               Expired
             </RowStatus>
-          ) : null}
+          ) : (
+            <RowStatus tone="neutral" icon="schedule">
+              {expiresText(expiresAt)}
+            </RowStatus>
+          )}
           {tokenless ? (
             <RowStatus tone="neutral" icon="key_off">
               No token yet

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expired, expiredText, expiryOf } from './expiry';
+import { expired, expiredText, expiresText, expiryOf } from './expiry';
 
 const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const jwt = (claims: unknown) =>
@@ -71,5 +71,13 @@ describe('expiredText', () => {
     expect(expiredText(EXP * 1000, 'en-GB', 'Asia/Kolkata')).toBe(
       'This token expired on 18 Dec 2025, 19:32.',
     );
+  });
+});
+
+describe('expiresText', () => {
+  it('always names the date, with its year, and the time', () => {
+    expect(expiresText(EXP * 1000, 'en-GB', 'UTC')).toBe('Expires 18 Dec 2025, 14:02');
+    const later = Date.UTC(2031, 0, 2, 9, 5);
+    expect(expiresText(later, 'en-GB', 'UTC')).toBe('Expires 2 Jan 2031, 09:05');
   });
 });

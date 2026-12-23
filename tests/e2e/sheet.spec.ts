@@ -351,3 +351,40 @@ test('an expired token says so on its row and in its sheet, and still sends its 
   await expect(panel.getByText('Expired', { exact: true })).toHaveCount(0);
   await panel.close();
 });
+
+// A token still to expire says when, on its row and under it in its sheet, with its date: true however
+// long the panel stays open. Once that time has passed, the next draw says "Expired".
+test('a token still to expire says when on its row and in its sheet, then "Expired" once past', async ({
+  extension,
+  echoPort,
+}) => {
+  const host = `localhost:${echoPort}`;
+  // Mid-June 2030, so the year is the same in every time zone; the panel's clock stays fixed either side of exp.
+  const exp = Date.UTC(2030, 5, 15, 12) / 1000;
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const soon = `${part({ alg: 'HS256' })}.${part({ exp })}.c2lnbmF0dXJl`;
+  await extension.add({ ...rule('r', host, soon), label: 'Staging API' });
+
+  const panel = await extension.openPanel();
+  await panel.clock.setFixedTime(exp * 1000 - 60_000);
+  await panel.reload();
+  const year = '2030';
+  await expect(panel.getByText(/^Expires /)).toContainText(year);
+  await expect(panel.getByText('Expired', { exact: true })).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'More actions for Staging API' }).click();
+  await panel.getByRole('button', { name: 'Edit' }).click();
+  const sheet = panel.getByRole('dialog', { name: 'Edit Staging API' });
+  await expect(sheet.getByText(/^Expires /)).toContainText(year);
+  await expect(sheet.getByText(/^This token expired on/)).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+
+  // Past exp: the next draw, here the sheet opening again, says so.
+  await panel.clock.setFixedTime(exp * 1000 + 60_000);
+  await panel.getByRole('button', { name: 'More actions for Staging API' }).click();
+  await panel.getByRole('button', { name: 'Edit' }).click();
+  await expect(sheet.getByText(/^This token expired on/)).toBeVisible();
+  await expect(sheet.getByText(/^Expires /)).toHaveCount(0);
+  await expect(panel.getByText('Expired', { exact: true })).toBeVisible();
+  await panel.close();
+});
