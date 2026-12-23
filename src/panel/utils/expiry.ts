@@ -55,10 +55,31 @@ export const expired = (rule: Pick<Rule, 'scheme' | 'token'>, now: number): bool
   return at !== undefined && at <= now;
 };
 
-/** "This token expired on 18 Dec 2026, 14:02.", in the browser's language and time zone. */
+/** One formatter per language and time zone, so a long list of rows doesn't build one per row. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** A moment as the browser's language and time zone write it, always with its date: "18 Dec 2026, 14:02". */
+const dateOf = (at: number, locale?: string, timeZone?: string): string => {
+  const key = `${locale ?? ''}|${timeZone ?? ''}`;
+  let format = formatters.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      ...(timeZone ? { timeZone } : {}),
+    });
+    formatters.set(key, format);
+  }
+  return format.format(at);
+};
+
+/** "This token expired on 18 Dec 2026, 14:02.", for the sheet. */
 export const expiredText = (at: number, locale?: string, timeZone?: string): string =>
-  `This token expired on ${new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    ...(timeZone ? { timeZone } : {}),
-  }).format(at)}.`;
+  `This token expired on ${dateOf(at, locale, timeZone)}.`;
+
+/**
+ * "Expires 18 Dec 2026, 14:02", for a token still to expire. With its date, never "today" or a time alone, so
+ * it stays true however long the panel stays open; once the time has passed, the next draw says "Expired".
+ */
+export const expiresText = (at: number, locale?: string, timeZone?: string): string =>
+  `Expires ${dateOf(at, locale, timeZone)}`;

@@ -3,6 +3,10 @@ import { expect, rule, test, v1Rule } from './fixtures';
 
 // The side panel's frame: Chrome's side panel can be as narrow as 320px.
 test('at 320px the panel has no horizontal scroll', async ({ extension }) => {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  // A token that expires in a year, so its row says when, the longest line a row has.
+  const later = Math.floor(Date.now() / 1000) + 365 * 24 * 3600;
+  const jwt = `${part({ alg: 'HS256' })}.${part({ exp: later })}.c2lnbmF0dXJl`;
   await extension.add(
     {
       ...rule(
@@ -13,6 +17,7 @@ test('at 320px the panel has no horizontal scroll', async ({ extension }) => {
       label: 'A rule with a rather long name for a narrow panel',
     },
     rule('short', 'api.github.com', 'ghp_abcdefghijklmnop9f2c'),
+    { ...rule('jwt', 'staging.example.com', jwt), label: 'Staging with a JWT' },
     {
       ...rule('org', 'org.partner.dev', 'org-key-0a77'),
       scheme: 'Raw',
@@ -20,7 +25,8 @@ test('at 320px the panel has no horizontal scroll', async ({ extension }) => {
     },
   );
   const panel = await extension.openPanel(320);
-  await expect(panel.getByRole('heading', { name: 'All rules: 3' })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: 'All rules: 4' })).toBeVisible();
+  await expect(panel.getByText(/^Expires /)).toBeVisible();
   await expect(panel.getByText(/^X-Partner-Organization-.*, ends in 0a77$/)).toBeVisible();
 
   const overflow = await panel.evaluate(

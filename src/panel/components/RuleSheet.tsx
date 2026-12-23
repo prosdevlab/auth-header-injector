@@ -5,13 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { ButtonGroup, RadioGroup } from '@/components/ui/radio';
+import { RowStatus } from '@/components/ui/row-status';
 import { Sheet } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { TextField } from '@/components/ui/text-field';
 import { cn } from '@/shared/lib/utils';
 import type { AuthScheme, Rule } from '@/shared/types';
 import { FILTERS_URL } from '../links';
-import { expiredText, expiryOf } from '../utils/expiry';
+import { expiredText, expiresText, expiryOf } from '../utils/expiry';
 import { lastFour } from '../utils/ruleText';
 import {
   answerTo,
@@ -100,7 +101,10 @@ export function RuleSheet({
   const saved = rule && !replacing;
   /** When the saved token expired, if it has: worked out as the sheet is drawn, never stored. */
   const expiresAt = saved ? expiryOf(draft) : undefined;
-  const expiredAt = expiresAt !== undefined && expiresAt <= Date.now() ? expiresAt : undefined;
+  const now = Date.now();
+  const expiredAt = expiresAt !== undefined && expiresAt <= now ? expiresAt : undefined;
+  /** When the saved token expires, while it's still to: shown under it. */
+  const expiresLater = expiresAt !== undefined && expiresAt > now ? expiresAt : undefined;
   const errors = tried ? errorsOf(draft, !saved) : {};
   /** A saved token Chrome can't send, for its line break: flagged, with the way to fix it. */
   const savedBreak = saved && draft.scheme !== 'Basic' ? breakIn(draft.token) : undefined;
@@ -471,34 +475,41 @@ export function RuleSheet({
             )}
           </>
         ) : saved ? (
-          <SavedSecret
-            label="Token"
-            shown={
-              lastFour(draft.token) ? (
-                <>
-                  Ends in <span className="font-mono text-xs">{lastFour(draft.token)}</span>
-                </>
-              ) : (
-                'Saved, hidden'
-              )
-            }
-            onCopy={() => onCopy?.(draft.token)}
-            onReplace={replace}
-            {...(savedBreak ? { error: BREAK_LINES[savedBreak] } : {})}
-            fix={
-              savedBreak === 'start' || savedBreak === 'end' ? (
-                <Button
-                  id="sheet-remove-break"
-                  type="button"
-                  variant="secondary"
-                  className="self-start"
-                  onClick={removeBreak}
-                >
-                  Remove the line break
-                </Button>
-              ) : null
-            }
-          />
+          <div className="flex flex-col gap-2">
+            <SavedSecret
+              label="Token"
+              shown={
+                lastFour(draft.token) ? (
+                  <>
+                    Ends in <span className="font-mono text-xs">{lastFour(draft.token)}</span>
+                  </>
+                ) : (
+                  'Saved, hidden'
+                )
+              }
+              onCopy={() => onCopy?.(draft.token)}
+              onReplace={replace}
+              {...(savedBreak ? { error: BREAK_LINES[savedBreak] } : {})}
+              fix={
+                savedBreak === 'start' || savedBreak === 'end' ? (
+                  <Button
+                    id="sheet-remove-break"
+                    type="button"
+                    variant="secondary"
+                    className="self-start"
+                    onClick={removeBreak}
+                  >
+                    Remove the line break
+                  </Button>
+                ) : null
+              }
+            />
+            {expiresLater === undefined ? null : (
+              <RowStatus tone="neutral" icon="schedule">
+                {expiresText(expiresLater)}
+              </RowStatus>
+            )}
+          </div>
         ) : (
           <TextField
             id="sheet-token"

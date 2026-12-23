@@ -164,19 +164,31 @@ describe('a rule whose token has expired', () => {
     expect(html({ ...rule, token: jwt })).toMatch(/text-warning[^>]*>.*<span>Expired<\/span>/);
   });
 
-  it('says nothing a second before exp', () => {
+  it('says when it expires, in the neutral tone, a second before exp', () => {
     at(exp * 1000 - 1000);
-    expect(html({ ...rule, token: jwt })).not.toContain('Expired');
+    const row = html({ ...rule, token: jwt });
+    expect(row).not.toContain('Expired');
+    // The status line itself is neutral; how the date is written is checked, per language, in expiry.test.ts.
+    expect(row).toMatch(
+      /<span class="[^"]*text-on-surface-variant"><svg(?:(?!<\/svg>)[\s\S])*<\/svg><span>Expires [^<]+<\/span><\/span>/,
+    );
+  });
+
+  it('says "Expired" at exp itself', () => {
+    at(exp * 1000);
+    expect(html({ ...rule, token: jwt })).toContain('<span>Expired</span>');
   });
 
   it('says nothing for a token that is not a JWT, or a Basic password', () => {
     at(exp * 1000 + 1000);
-    expect(html(rule)).not.toContain('Expired');
-    expect(html({ ...rule, scheme: 'Basic', username: 'me', token: jwt })).not.toContain('Expired');
+    for (const r of [rule, { ...rule, scheme: 'Basic' as const, username: 'me', token: jwt }]) {
+      expect(html(r)).not.toContain('Expired');
+      expect(html(r)).not.toContain('Expires');
+    }
   });
 
   it("leaves a newer release's rule to its own line", () => {
     at(exp * 1000 + 1000);
-    expect(html({ ...rule, token: jwt }, 'newer')).not.toContain('Expired');
+    expect(html({ ...rule, token: jwt }, 'newer')).not.toMatch(/Expire/);
   });
 });
