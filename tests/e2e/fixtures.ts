@@ -42,6 +42,7 @@ type Message =
   | { type: 'SET_ENABLED'; data: boolean }
   | { type: 'GET_ENABLED' }
   | { type: 'GET_RULES' }
+  | { type: 'IMPORT_RULES'; data: { text: string } }
   | { type: 'GET_MATCHED'; data: { tabId: number } };
 
 type Area = 'local' | 'sync';
@@ -363,9 +364,13 @@ export const test = base.extend<{ extension: Extension } & Options, { echoPort: 
         rmSync(loaded, { recursive: true, force: true });
         cpSync(await releasedBuild(startFrom), loaded, { recursive: true });
         rmSync(join(profile, 'Default', 'Service Worker'), { recursive: true, force: true });
-        // The store republishes the old code under a version above the current one.
+        // The store republishes the old code under a version above the current one. Chrome reads at most
+        // four parts: 2.2.0 goes to 2.2.0.1, and 2.1.0.1 (this build before its release) to 2.1.0.2.
+        const parts = current.split('.').map(Number);
+        if (parts.length < 4) parts.push(1);
+        else parts[3] = (parts[3] ?? 0) + 1;
         const parsed = JSON.parse(readFileSync(manifest, 'utf8'));
-        parsed.version = `${current}.1`;
+        parsed.version = parts.join('.');
         writeFileSync(manifest, JSON.stringify(parsed));
         await launch();
       },
