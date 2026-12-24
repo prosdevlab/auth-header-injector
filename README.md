@@ -117,6 +117,11 @@ Custom sends `Authorization` unless you name another header, such as `X-API-Key`
 the sheet says why. A site that needs two headers takes two Custom rules: for Cloudflare Access, one sends
 `CF-Access-Client-Id` and the other `CF-Access-Client-Secret`, and both are sent.
 
+When the token is a JWT with an expiry (`exp`), for Bearer or for Custom after `Bearer `, the rule's row says
+when it expires, with the date and time. Once that time has passed, the row says "Expired" and the rule's sheet
+asks you to replace the token. Auth HI! still sends it: the site decides what an expired token gets. The expiry
+is read from the token each time the panel shows it, and nothing is sent anywhere to check it.
+
 ## The rules file
 
 Export saves your rules to a JSON file, and import reads one back, on another computer or a teammate's (both
