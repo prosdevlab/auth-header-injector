@@ -13,10 +13,10 @@ import {
   headerValue,
   isExact,
   MAX_RULES,
-  needsOf,
   noToken,
   overLimit,
   readable,
+  savedNeedsOf,
   urlFilterOf,
 } from './rules';
 import { getNextChromeId, getRules, type StorageArea, setRules } from './storage';
@@ -208,7 +208,7 @@ function toStored(
     ...(kept.pageChromeIds === undefined ? {} : { pageChromeIds: kept.pageChromeIds }),
     ...unknownOf(kept),
   };
-  const needs = needsOf(rule);
+  const needs = savedNeedsOf(rule);
   if (needs !== undefined) rule.needs = needs;
   if (rule.filter === undefined && rule.site === '') return { error: 'Enter a site.' };
   // An imported rule arrives off, but is checked as if on: turning it on later shouldn't be refused.

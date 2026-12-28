@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_FILE_BYTES } from '@/background/file';
-import type { Rule } from '@/shared/types';
+import { READER, type Rule } from '@/shared/types';
 import {
   exportPlan,
   fileRefusal,
@@ -38,14 +38,17 @@ describe('exportPlan', () => {
   const now = new Date(2026, 11, 19);
 
   it('counts the rules the file holds and the newer ones it leaves out, and names the file by date', () => {
-    const plan = exportPlan([rule('a'), rule('b', { needs: 3 }), rule('c')], now);
+    const plan = exportPlan([rule('a'), rule('b', { needs: READER + 1 }), rule('c')], now);
     expect(plan).toMatchObject({ name: 'auth-hi-rules-2026-12-19.json', count: 2, left: 1 });
     expect(plan.unsaved).toBeUndefined();
     expect(JSON.parse(plan.text).rules).toHaveLength(2);
   });
 
   it('holds nothing when every rule is from a newer release', () => {
-    expect(exportPlan([rule('a', { needs: 3 })], now)).toMatchObject({ count: 0, left: 1 });
+    expect(exportPlan([rule('a', { needs: READER + 1 })], now)).toMatchObject({
+      count: 0,
+      left: 1,
+    });
   });
 
   it("won't save a file import couldn't read back: over 1 MB", () => {
@@ -57,7 +60,9 @@ describe('exportPlan', () => {
   it("won't save more rules than import takes, newer ones not counted", () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => rule(`r${i}`));
     expect(exportPlan(many(300), now).unsaved).toBeUndefined();
-    expect(exportPlan([...many(300), rule('newer', { needs: 3 })], now).unsaved).toBeUndefined();
+    expect(
+      exportPlan([...many(300), rule('newer', { needs: READER + 1 })], now).unsaved,
+    ).toBeUndefined();
     expect(exportPlan(many(301), now).unsaved).toBe(
       'This file would hold 301 rules, and Auth HI! imports 300 at most. Delete some first.',
     );

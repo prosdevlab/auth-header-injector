@@ -281,10 +281,11 @@ describe('an exact site', () => {
 
 describe('rules this release leaves alone', () => {
   it('reads a rule with no needs, or needs up to READER, and not one that needs a later release', () => {
-    expect(READER).toBe(2);
+    expect(READER).toBe(3);
     expect(readable({})).toBe(true);
     expect(readable({ needs: 1 })).toBe(true);
     expect(readable({ needs: 2 })).toBe(true);
+    expect(readable({ needs: 3 })).toBe(true);
     expect(readable({ needs: READER + 1 })).toBe(false);
   });
 
