@@ -76,9 +76,9 @@ export interface Rule {
 
 /**
  * The rules this release can read: every rule whose `needs` is at most this. 1 is 2.0's rules; 2 adds a
- * header name and page loads.
+ * header name and page loads; 3 adds a rule with nothing to send yet, such as an import waiting for its token.
  */
-export const READER = 2;
+export const READER = 3;
 
 /**
  * v2's keys, in chrome.storage.local.

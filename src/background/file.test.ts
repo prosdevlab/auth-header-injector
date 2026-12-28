@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { Rule } from '@/shared/types';
+import { READER, type Rule } from '@/shared/types';
 import { FILE_VERSION, FORMAT, fileName, MAX_FILE_BYTES, readFile, toFile } from './file';
 
 const SECRET = 'sk-planted-secret-7f3a';
@@ -85,10 +85,20 @@ describe('toFile', () => {
     expect([plain.needs, named.needs, pages.needs]).toEqual([1, 2, 2]);
   });
 
+  // A file never holds a token, so needs 3 here would make 2.1 skip every rule in every file.
+  it('writes what a rule uses for one still waiting for its token (stored at 3), never 3', () => {
+    const [plain, named, basic] = rulesOf([
+      stored({ token: '', enabled: false, needs: 3 }),
+      stored({ scheme: 'Raw', header: 'X-API-Key', token: '', enabled: false, needs: 3 }),
+      stored({ scheme: 'Basic', token: '', enabled: false, needs: 3 }),
+    ]);
+    expect([plain.needs, named.needs, basic.needs]).toEqual([1, 2, 1]);
+  });
+
   it('leaves out a rule from a newer release, and counts it', () => {
     const { text, left } = toFile([
       stored(),
-      stored({ id: 'newer', site: 'newer.example.com', needs: 3 }),
+      stored({ id: 'newer', site: 'newer.example.com', needs: READER + 1 }),
     ]);
     expect(left).toBe(1);
     expect(JSON.parse(text).rules.map((r: { site: string }) => r.site)).toEqual([
@@ -272,7 +282,7 @@ describe('readFile', () => {
   });
 
   it('skips a rule from a newer release, before reading its fields', () => {
-    expect(skipOf({ needs: 3, scheme: 'Cookie', exact: 'sometimes' })).toEqual({
+    expect(skipOf({ needs: READER + 1, scheme: 'Cookie', exact: 'sometimes' })).toEqual({
       skip: expect.stringContaining('newer Auth HI!'),
       where: 'api.example.com',
     });

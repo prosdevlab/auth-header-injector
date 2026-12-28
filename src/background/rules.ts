@@ -57,6 +57,19 @@ export function needsOf(rule: Pick<Rule, 'header' | 'pageLoads'>): number | unde
 }
 
 /**
+ * The reader a saved rule needs: what `needsOf` says, or 3 while it's off with nothing to send (`noToken`),
+ * as an import is until someone adds its token. 2.1 would let such a rule be turned on with an empty header,
+ * replacing the site's own; a release below 3 leaves it alone instead, so after a rollback it can only be
+ * deleted. A save that gives it a token works its needs out again. A rule already on with no token (only an
+ * earlier release could turn one on) keeps what it uses, so after a rollback it goes on as it did.
+ */
+export function savedNeedsOf(
+  rule: Pick<Rule, 'header' | 'pageLoads' | 'scheme' | 'token' | 'username' | 'enabled'>,
+): number | undefined {
+  return noToken(rule) && !rule.enabled ? 3 : needsOf(rule);
+}
+
+/**
  * Whether the rule's header value holds a line break or NUL, which Chrome refuses, and with it every
  * rule at once. A Basic password is safe: it goes in base64.
  */

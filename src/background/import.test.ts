@@ -84,8 +84,9 @@ describe('importRules', () => {
         enabled: false,
         createdAt: 99,
         updatedAt: 99,
+        needs: 3,
       },
-      expect.objectContaining({ id: 'new-2', chromeId: 51, token: '', enabled: false }),
+      expect.objectContaining({ id: 'new-2', chromeId: 51, token: '', enabled: false, needs: 3 }),
     ]);
     expect(result).toMatchObject({
       added: ['new-1', 'new-2'],
@@ -103,8 +104,8 @@ describe('importRules', () => {
       4,
     );
     expect(result.rules.slice(1).map((r) => [r.chromeId, r.pageChromeIds, r.needs])).toEqual([
-      [4, [5, 6], 2],
-      [7, undefined, undefined],
+      [4, [5, 6], 3],
+      [7, undefined, 3],
     ]);
     const all = result.rules.flatMap((r) => [r.chromeId, ...(r.pageChromeIds ?? [])]);
     expect(new Set(all).size).toBe(all.length);
@@ -526,5 +527,52 @@ describe('turning on a rule with no token', () => {
       data: { id: 'b', site: 'b.com', scheme: 'Basic', username: 'u', token: '', enabled: true },
     };
     expect(changeRules([], add, 1, 1)).toMatchObject({ rules: [{ scheme: 'Basic', token: '' }] });
+  });
+});
+
+// 2.1 lets a rule with no token be turned on, so a rollback could send an empty header that replaces the
+// site's own. Stored at reader 3 until it has a token, it's one 2.1 can delete but never change.
+describe('an imported rule waits at reader 3 for its token', () => {
+  const save = (rule: Rule, extra: Partial<Rule>) =>
+    changeRules([rule], { type: 'UPDATE_RULE', data: { ...rule, ...extra } }, 60, 99);
+  const first = (result: ReturnType<typeof changeRules>) =>
+    'rules' in result ? result.rules[0] : undefined;
+
+  it.each([
+    ['Bearer', {}, undefined],
+    ['Custom', { scheme: 'Raw' as const }, undefined],
+    ['Custom with a header name', { scheme: 'Raw' as const, header: 'X-API-Key' }, 2],
+    ['with page loads', { pageLoads: true as const }, 2],
+  ])('%s: needs 3 until a save gives it a token, then what it uses', (_, extra, after) => {
+    const [, rule] = imported([storedRule('a', 1)], [entry(extra)]).rules as Rule[];
+    expect(rule?.needs).toBe(3);
+    expect(first(save(rule as Rule, { label: 'Renamed' }))?.needs).toBe(3);
+    expect(first(save(rule as Rule, { token: 't', enabled: true }))?.needs).toBe(after);
+  });
+
+  it('a Basic rule waits until it has a username; its password may stay empty', () => {
+    const [, rule] = imported([storedRule('a', 1)], [entry({ scheme: 'Basic' })]).rules as Rule[];
+    expect(rule?.needs).toBe(3);
+    expect(first(save(rule as Rule, { username: 'me', enabled: true }))?.needs).toBeUndefined();
+  });
+
+  it('goes back to 3 if its token is cleared while it is off', () => {
+    const set = storedRule('a', 1, { enabled: false });
+    expect(first(save(set, { token: '' }))?.needs).toBe(3);
+  });
+
+  // Only an earlier release could turn one on. After a rollback, it should go on as it did there.
+  it('keeps what a rule uses when it is already on with no token, and edited', () => {
+    const old = storedRule('old', 1, { token: '' });
+    expect(first(save(old, { label: 'Renamed' }))).toMatchObject({ enabled: true });
+    expect(first(save(old, { label: 'Renamed' }))?.needs).toBeUndefined();
+    const named = storedRule('named', 1, {
+      token: '',
+      scheme: 'Raw',
+      header: 'X-API-Key',
+      needs: 2,
+    });
+    expect(first(save(named, { label: 'Renamed' }))?.needs).toBe(2);
+    expect(first(save(old, { enabled: false }))?.needs).toBe(3);
   });
 });
