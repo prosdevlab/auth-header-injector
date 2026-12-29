@@ -1,7 +1,7 @@
 // The Chrome Web Store images, made from the built extension: `pnpm store:images` writes them to store/.
 //
 // Each screenshot is a real page on the left, listing the Authorization header its server received for
-// each request, and the real side panel on the right. The pages are served here, under example.com names
+// each request (or, for export, what the saved file holds), and the real side panel on the right. The pages are served here, under example.com names
 // that Chromium resolves to this computer, so the data is made up but every header is one Auth HI! really
 // added.
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -537,5 +537,65 @@ test('4: Off, dark', async ({ session, browser }) => {
     },
     panel,
     'dark',
+  );
+});
+
+test('5: export and import, light', async ({ session, browser }) => {
+  const s = await session('light');
+  // The staging token is a JWT, so its row says when it expires. The panel's clock is fixed before then,
+  // so every run shows "Expires", never "Expired".
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const exp = Date.UTC(2027, 2, 15, 17, 41) / 1000;
+  const jwt = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: 'staging', exp })}.example-signature-7f3a`;
+  await s.add(RULES.map((rule) => (rule.id === 'staging' ? { ...rule, token: jwt } : rule)));
+  const panel = await s.panel();
+  await panel.clock.setFixedTime(Date.UTC(2027, 0, 15, 17, 41));
+  await panel.reload();
+  await expect(panel.getByText(/^Expires /)).toHaveCount(1);
+
+  // The file Export saves: the left side shows what it holds for the staging rule, from the file itself.
+  const more = panel.getByRole('button', { name: 'More', exact: true });
+  await more.click();
+  await panel.getByRole('button', { name: 'Export rules' }).click();
+  const download = panel.waitForEvent('download');
+  await panel.getByRole('button', { name: 'Save 3 rules' }).click();
+  const saved = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
+  const text = JSON.stringify(saved);
+  for (const secret of [jwt, 'example-password', 'example-local-91c2']) {
+    expect(text).not.toContain(secret);
+  }
+  expect(text).not.toContain('username');
+  const staging = saved.rules.find((r: { label?: string }) => r.label === 'Staging API');
+  expect(staging).toMatchObject({ site: 'staging.example.com', scheme: 'Bearer' });
+
+  // A fresh panel, with More open on Import and Export, and no hover or focus left on it. In front, a
+  // page of a site no rule names, so "This page" says so briefly.
+  await panel.reload();
+  const page = await appPage(s, 'docs.example.com', NONE);
+  await page.bringToFront();
+  await expect(panel.getByRole('region', { name: 'This page' })).toContainText('docs.example.com');
+  await panel.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(panel.getByRole('button', { name: 'Import rules' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Export rules' })).toBeVisible();
+  await panel.getByRole('button', { name: 'More', exact: true }).blur();
+  await panel.mouse.move(1, PANEL_WIDTH);
+  await shot(
+    '5-export-light.png',
+    browser,
+    {
+      headline: 'Move your rules, never your tokens',
+      line: 'Export to a file, import on another computer. Each rule waits for your token.',
+      proof: {
+        title: 'What the file holds for Staging API',
+        rows: [
+          ['Site', staging.site],
+          ['Kind of token', staging.scheme],
+          ['Name', staging.label],
+          ['Token', 'Not in the file'],
+        ],
+      },
+    },
+    panel,
+    'light',
   );
 });

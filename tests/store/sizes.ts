@@ -21,6 +21,7 @@ export const STORE_IMAGES: Record<string, Image> = {
   '2-this-page-light.png': screenshot,
   '3-first-run-dark.png': screenshot,
   '4-off-dark.png': screenshot,
+  '5-export-light.png': screenshot,
 };
 
 /** PNG colour types with an alpha channel: grey with alpha, and RGBA. */
