@@ -173,6 +173,8 @@ interface Session {
   panel(): Promise<Page>;
   /** Adds the rules, one message at a time, as the panel does. */
   add(rules: RuleInput[]): Promise<void>;
+  /** Makes "This page" show 9:41 AM for each rule Chrome applied, whenever the shot is taken. */
+  fixMatchedTimes(): Promise<void>;
 }
 
 const test = base.extend<{ session: (scheme: Scheme) => Promise<Session> }, { port: number }>({
@@ -234,6 +236,27 @@ const test = base.extend<{ session: (scheme: Scheme) => Promise<Session> }, { po
       return {
         page: (url) => open(url),
         panel: () => open(panelUrl),
+        // Chrome stamps each applied rule with the real time, which "This page" shows. The shot reads it as
+        // 9:41 AM today, in the browser's time zone, so every run draws the same panel.
+        async fixMatchedTimes() {
+          await worker.evaluate(() => {
+            const dnr = chrome.declarativeNetRequest;
+            const real = dnr.getMatchedRules.bind(dnr);
+            const at = new Date().setHours(9, 41, 0, 0);
+            dnr.getMatchedRules = (async (
+              filter: chrome.declarativeNetRequest.MatchedRulesFilter,
+            ) => {
+              const answer = await real(filter);
+              return {
+                ...answer,
+                rulesMatchedInfo: answer.rulesMatchedInfo.map((info) => ({
+                  ...info,
+                  timeStamp: at,
+                })),
+              };
+            }) as typeof dnr.getMatchedRules;
+          });
+        },
         async add(rules) {
           const panel = await open(panelUrl);
           for (const data of rules) {
@@ -336,7 +359,8 @@ async function shot(file: string, browser: Browser, caption: Caption, panel: Pag
   await page.setContent(captionPage(caption));
   const left = await page.screenshot();
   await page.close();
-  const right = await sharp(await panel.screenshot())
+  // Transitions finished, such as a switch's or a state layer's, so every run draws the same pixels.
+  const right = await sharp(await panel.screenshot({ animations: 'disabled' }))
     .resize(PANEL_PIXELS, SCREENSHOT.height, { fit: 'cover', position: 'top' })
     .toBuffer();
   await sharp({
@@ -442,11 +466,14 @@ test('2: This page, light', async ({ session, browser }) => {
     '/admin/users': `Basic ••••${basic}`,
   };
   const page = await appPage(s, 'staging.example.com', all);
+  await s.fixMatchedTimes();
   const panel = await s.panel();
   // The panel follows the tab in front; Refresh asks Chrome what it applied there.
   await page.bringToFront();
   const thisPage = panel.getByRole('region', { name: 'This page' });
   await thisPage.getByRole('button', { name: 'Refresh' }).click();
+  // Off the button, so the shot doesn't catch its hover state partway through its fade.
+  await panel.mouse.move(0, 0);
   await expect(thisPage).toContainText('Staging API');
   await expect(thisPage).toContainText('Staging admin');
   await shot(
