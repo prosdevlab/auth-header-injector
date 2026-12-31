@@ -63,6 +63,7 @@
   /* Corners of 4, 8, 12 or full: no other radius. */
   --radius-*: initial;
   --radius-sm: 4px;
+  /* biome-ignore lint/suspicious/noDuplicateCustomProperties: --radius-* clears Tailwind's radius namespace; it isn't --radius. */
   --radius: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
