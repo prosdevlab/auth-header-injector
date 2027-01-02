@@ -22,8 +22,13 @@ export interface Source<T> {
 export interface Store<T> {
   subscribe(listener: () => void): () => void;
   getSnapshot(): Loadable<T>;
-  /** Shows a value the panel already knows, such as a save's reply. */
+  /** Shows a value the panel already knows. */
   set(value: T): void;
+  /**
+   * For a value asked for now and known later, such as a save's reply: returns a `set` that does nothing if
+   * the store has shown another value in the meantime, since that one may be newer.
+   */
+  setLater(): (value: T) => void;
   /** Reads the value afresh. */
   reload(): Promise<void>;
 }
@@ -78,6 +83,12 @@ export function createStore<T>(source: Source<T>): Store<T> {
     },
     getSnapshot: () => snapshot,
     set,
+    setLater() {
+      const asked = version;
+      return (value) => {
+        if (version === asked) set(value);
+      };
+    },
     reload,
   };
 }

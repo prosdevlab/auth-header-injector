@@ -107,6 +107,29 @@ describe('createStore', () => {
     expect([watching.started, reads.length]).toEqual([2, 2]);
   });
 
+  it('shows a reply when nothing came before it', () => {
+    const { source } = manualSource<number>();
+    const store = createStore(source);
+    store.set(1);
+    const show = store.setLater();
+    show(2);
+    expect(store.getSnapshot()).toEqual({ status: 'ready', value: 2 });
+  });
+
+  it('never lets a reply replace a value that came while it was awaited', async () => {
+    const { source, reads, watching } = manualSource<number>();
+    const store = createStore(source);
+    store.subscribe(() => {});
+    reads[0]?.resolve(1);
+    await tick();
+
+    const show = store.setLater(); // a change is sent
+    watching.set(3); // another window's later change is stored first
+    show(2); // then this change's reply arrives
+
+    expect(store.getSnapshot()).toEqual({ status: 'ready', value: 3 });
+  });
+
   it('shows a value set by the panel at once', () => {
     const { source } = manualSource<number>();
     const store = createStore(source);
