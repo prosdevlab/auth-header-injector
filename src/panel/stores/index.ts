@@ -1,6 +1,7 @@
 /**
  * The panel's stores, on Chrome's real APIs, and the actions that change what they hold. An action shows
- * the worker's reply at once; the storage event that follows shows the same value.
+ * the worker's reply at once, unless a storage event came first: that may be another window's later change,
+ * and the event for this action's own change is still to come.
  */
 
 import type { ImportResult, RuleChange } from '@/background/changes';
@@ -45,21 +46,24 @@ export async function dismissWhatsNew(): Promise<void> {
 
 /** Sends one rule change to the worker and shows every rule as it now has them. Throws its refusal. */
 export async function sendRuleChange(change: RuleChange): Promise<void> {
-  rulesStore.set(answer<Rule[]>(await chrome.runtime.sendMessage(change)));
+  const show = rulesStore.setLater();
+  show(answer<Rule[]>(await chrome.runtime.sendMessage(change)));
 }
 
 /** Turns Auth HI! on or off. Throws if the worker couldn't. */
 export async function sendEnabled(enabled: boolean): Promise<void> {
+  const show = enabledStore.setLater();
   answer(await chrome.runtime.sendMessage({ type: 'SET_ENABLED', data: enabled }));
-  enabledStore.set(enabled);
+  show(enabled);
 }
 
 /** Sends a rules file's text to the worker, and shows every rule with its rules added. Throws its refusal. */
 export async function sendImport(text: string): Promise<ImportResult> {
+  const show = rulesStore.setLater();
   const { rules, ...result } = answer<ImportResult & { rules: Rule[] }>(
     await chrome.runtime.sendMessage({ type: 'IMPORT_RULES', data: { text } }),
   );
-  rulesStore.set(rules);
+  show(rules);
   return result;
 }
 
@@ -67,9 +71,10 @@ export async function sendImport(text: string): Promise<ImportResult> {
 export async function sendUndoImport(
   ids: string[],
 ): Promise<{ removed: string[]; kept: string[] }> {
+  const show = rulesStore.setLater();
   const { rules, ...result } = answer<{ rules: Rule[]; removed: string[]; kept: string[] }>(
     await chrome.runtime.sendMessage({ type: 'UNDO_IMPORT', data: { ids } }),
   );
-  rulesStore.set(rules);
+  show(rules);
   return result;
 }
